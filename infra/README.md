@@ -34,9 +34,10 @@ verificación de scope por hito.
 ## Archivos
 
 - `docker/backend.Dockerfile` — multi-stage `python:3.12-slim` + `uv`, usuario
-  no-root (`tree`), `uv sync --frozen --no-dev`, expone `8000`.
-- `docker/frontend.Dockerfile` — multi-stage `node:24-slim` (corepack + pnpm) y
-  `nginx:stable-alpine`.
+  no-root numérico (`1001:1001`), `uv sync --frozen --no-dev --no-editable`,
+  expone `8000`.
+- `docker/frontend.Dockerfile` — multi-stage `node:24-slim` (`pnpm` instalado vía
+  npm, sin corepack) y `nginx:stable-alpine`.
 - `docker/nginx.conf` — fallback SPA a `index.html`, proxy `/api/` a `http://api:8000`,
   gzip, cache de assets y headers de seguridad.
 - `scope-manifest.json` — matriz de archivos permitidos por hito (W0..W4).

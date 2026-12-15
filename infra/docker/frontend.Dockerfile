@@ -7,11 +7,13 @@
 
 FROM node:24-slim AS builder
 
-ENV PNPM_HOME="/pnpm" \
-    PATH="/pnpm:$PATH" \
-    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+ARG PNPM_VERSION=12.26.0
 
-RUN corepack enable
+ENV PNPM_HOME="/pnpm" \
+    PATH="/pnpm:$PATH"
+
+# pnpm vía npm para no depender de corepack en node:24-slim.
+RUN npm install -g pnpm@${PNPM_VERSION} && pnpm --version
 
 WORKDIR /app
 
