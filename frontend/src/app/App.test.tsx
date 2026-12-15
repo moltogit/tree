@@ -70,6 +70,9 @@ function stubFetchWithBackend() {
     if (url === '/api/v1/trees/tree-1/snapshots') {
       return Promise.resolve(jsonResponse({ snapshots: [] }));
     }
+    if (url.startsWith('/api/v1/trees/tree-1/resolution/candidates')) {
+      return Promise.resolve(jsonResponse({ candidates: [] }));
+    }
     return Promise.reject(new Error(`Unexpected request: ${url}`));
   });
   vi.stubGlobal('fetch', fetchMock);

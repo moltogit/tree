@@ -1,6 +1,6 @@
 import type { components } from '@/core/api-types';
 import { API_PREFIX } from '@/core/config';
-import { requestJson } from './http';
+import { ApiError, requestJson } from './http';
 
 export type Tree = components['schemas']['Tree'];
 export type Person = components['schemas']['Person'];
@@ -54,6 +54,14 @@ export type DeleteSourceResponse = components['schemas']['DeleteSourceResponse']
 export type GedcomImportRequest = components['schemas']['GedcomImportRequest'];
 export type GedcomImportResponse = components['schemas']['GedcomImportResponse'];
 export type GedcomExportResponse = components['schemas']['GedcomExportResponse'];
+
+// Wave 3 — AI Graph-RAG & entity resolution
+export type AiCitation = components['schemas']['AiCitation'];
+export type AiQueryRequest = components['schemas']['AiQueryRequest'];
+export type MergeCandidate = components['schemas']['MergeCandidate'];
+export type ResolutionCandidatesResponse = components['schemas']['ResolutionCandidatesResponse'];
+export type MergePersonsRequest = components['schemas']['MergePersonsRequest'];
+export type MergePersonsResponse = components['schemas']['MergePersonsResponse'];
 
 export function listTrees(signal?: AbortSignal): Promise<{ trees: Tree[] }> {
   return requestJson<{ trees: Tree[] }>('/trees', signal ? { signal } : {});
@@ -345,5 +353,335 @@ export function exportGedcom(
   const query = params.toString();
   return requestJson<GedcomExportResponse>(
     `/trees/${encodeURIComponent(treeId)}/gedcom/export${query ? `?${query}` : ''}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// AI Graph-RAG (SSE)
+// ---------------------------------------------------------------------------
+
+export interface SseEvent {
+  event: string;
+  data: string;
+}
+
+export interface SseParseResult {
+  events: SseEvent[];
+  remainder: string;
+}
+
+export interface AiDonePayload {
+  answer: string;
+  citations: AiCitation[];
+}
+
+export interface AiQueryHandlers {
+  onToken?: (text: string) => void;
+  onCitation?: (citation: AiCitation) => void;
+  onDone?: (payload: AiDonePayload) => void;
+  onError?: (detail: string) => void;
+}
+
+function parseSseBlock(block: string): SseEvent | null {
+  const lines = block.split(/\r\n|\r|\n/);
+  let eventName = '';
+  const dataLines: string[] = [];
+  for (const line of lines) {
+    if (!line || line.startsWith(':')) continue;
+    const colon = line.indexOf(':');
+    const field = colon === -1 ? line : line.slice(0, colon);
+    let value = colon === -1 ? '' : line.slice(colon + 1);
+    if (value.startsWith(' ')) value = value.slice(1);
+    if (field === 'event') {
+      eventName = value;
+    } else if (field === 'data') {
+      dataLines.push(value);
+    }
+  }
+  if (dataLines.length === 0) return null;
+  return { event: eventName || 'message', data: dataLines.join('\n') };
+}
+
+/**
+ * Pure incremental SSE parser. Feed the previous `remainder` plus each new
+ * chunk; complete events are returned in `events`, and the trailing incomplete
+ * block stays in `remainder` until more bytes (or EOF) arrive.
+ */
+export function parseSseChunk(remainder: string, chunk: string): SseParseResult {
+  const text = remainder + chunk;
+  const events: SseEvent[] = [];
+  let blockStart = 0;
+  let lineStart = 0;
+  let index = 0;
+
+  while (index < text.length) {
+    const char = text[index];
+    if (char === '\n') {
+      const line = text.slice(lineStart, index);
+      const nextIndex = index + 1;
+      if (line === '') {
+        const parsed = parseSseBlock(text.slice(blockStart, index));
+        if (parsed) events.push(parsed);
+        blockStart = nextIndex;
+      }
+      index = nextIndex;
+      lineStart = nextIndex;
+      continue;
+    }
+    if (char === '\r') {
+      if (index + 1 >= text.length) break;
+      const line = text.slice(lineStart, index);
+      const nextIndex = text[index + 1] === '\n' ? index + 2 : index + 1;
+      if (line === '') {
+        const parsed = parseSseBlock(text.slice(blockStart, index));
+        if (parsed) events.push(parsed);
+        blockStart = nextIndex;
+      }
+      index = nextIndex;
+      lineStart = nextIndex;
+      continue;
+    }
+    index += 1;
+  }
+
+  return { events, remainder: text.slice(blockStart) };
+}
+
+/** Flushes a trailing event that did not end with a blank line before EOF. */
+export function flushSseChunk(remainder: string): SseEvent[] {
+  if (!remainder) return [];
+  return parseSseChunk(remainder, '\n\n').events;
+}
+
+function parseJsonRecord(data: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(data);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function citationFromRecord(record: Record<string, unknown>): AiCitation | null {
+  const rawPersonId = record['person_id'];
+  const rawSourceId = record['source_id'];
+  const label = record['label'];
+  if (rawPersonId !== undefined && rawPersonId !== null && typeof rawPersonId !== 'string') {
+    return null;
+  }
+  if (rawSourceId !== undefined && rawSourceId !== null && typeof rawSourceId !== 'string') {
+    return null;
+  }
+  if (typeof label !== 'string') return null;
+  return {
+    person_id: typeof rawPersonId === 'string' ? rawPersonId : null,
+    source_id: typeof rawSourceId === 'string' ? rawSourceId : null,
+    label,
+  };
+}
+
+function donePayloadFromRecord(
+  record: Record<string, unknown> | null,
+  fallback: AiDonePayload,
+): AiDonePayload {
+  if (!record) return fallback;
+  const answer = typeof record['answer'] === 'string' ? record['answer'] : fallback.answer;
+  const rawCitations = record['citations'];
+  if (!Array.isArray(rawCitations)) {
+    return { answer, citations: fallback.citations };
+  }
+  const citations: AiCitation[] = [];
+  for (const item of rawCitations) {
+    if (!item || typeof item !== 'object') continue;
+    const citation = citationFromRecord(item as Record<string, unknown>);
+    if (citation) citations.push(citation);
+  }
+  return { answer, citations };
+}
+
+function errorDetailFromRecord(record: Record<string, unknown> | null): string {
+  if (record) {
+    const detail = record['detail'];
+    if (typeof detail === 'string' && detail.trim()) return detail;
+    const message = record['message'];
+    if (typeof message === 'string' && message.trim()) return message;
+  }
+  return 'La consulta al árbol falló';
+}
+
+function createAbortError(signal?: AbortSignal): Error {
+  const reason = signal?.reason;
+  if (reason instanceof Error) return reason;
+  const error = new Error('La consulta fue cancelada');
+  error.name = 'AbortError';
+  return error;
+}
+
+export async function streamAiQuery(
+  treeId: string,
+  body: AiQueryRequest,
+  handlers: AiQueryHandlers = {},
+  signal?: AbortSignal,
+): Promise<AiDonePayload> {
+  if (signal?.aborted) throw createAbortError(signal);
+
+  const response = await fetch(
+    `${API_PREFIX}/trees/${encodeURIComponent(treeId)}/ai/query`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      },
+      body: JSON.stringify(body),
+      ...(signal ? { signal } : {}),
+    },
+  );
+
+  if (!response.ok) {
+    let problem: Partial<components['schemas']['ProblemDetails']> | null;
+    try {
+      problem = (await response.json()) as Partial<components['schemas']['ProblemDetails']>;
+    } catch {
+      problem = null;
+    }
+    const detail = problem?.detail ?? undefined;
+    const message = detail ?? problem?.title ?? `Request failed with status ${response.status}`;
+    throw new ApiError(response.status, message, {
+      code: problem?.code,
+      detail,
+      errors: problem?.errors,
+    });
+  }
+
+  if (signal?.aborted) throw createAbortError(signal);
+
+  let answer = '';
+  const citations: AiCitation[] = [];
+  let donePayload: AiDonePayload | null = null;
+
+  const processEvents = async (
+    events: SseEvent[],
+    cancel?: () => Promise<void>,
+  ): Promise<void> => {
+    for (const event of events) {
+      const record = parseJsonRecord(event.data);
+      if (event.event === 'token') {
+        const text = record?.['text'];
+        if (typeof text === 'string') {
+          answer += text;
+          handlers.onToken?.(text);
+        }
+        continue;
+      }
+      if (event.event === 'citation') {
+        const citation = record ? citationFromRecord(record) : null;
+        if (citation) {
+          citations.push(citation);
+          handlers.onCitation?.(citation);
+        }
+        continue;
+      }
+      if (event.event === 'done') {
+        donePayload = donePayloadFromRecord(record, {
+          answer,
+          citations: [...citations],
+        });
+        handlers.onDone?.(donePayload);
+        continue;
+      }
+      if (event.event === 'error') {
+        const detail = errorDetailFromRecord(record);
+        handlers.onError?.(detail);
+        if (cancel) await cancel().catch(() => undefined);
+        throw new ApiError(500, detail, { detail });
+      }
+    }
+  };
+
+  const responseBody = response.body;
+  if (!responseBody) {
+    const raw = await response.text();
+    const parsed = parseSseChunk('', `${raw}\n\n`);
+    await processEvents(parsed.events);
+    if (donePayload) return donePayload;
+    return { answer, citations };
+  }
+
+  const reader = responseBody.getReader();
+  const decoder = new TextDecoder();
+  const onAbort = () => {
+    void reader.cancel().catch(() => undefined);
+  };
+  if (signal) {
+    if (signal.aborted) {
+      await reader.cancel().catch(() => undefined);
+      reader.releaseLock();
+      throw createAbortError(signal);
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+  }
+
+  let remainder = '';
+  try {
+    while (true) {
+      if (signal?.aborted) throw createAbortError(signal);
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (signal?.aborted) throw createAbortError(signal);
+      const chunkText = decoder.decode(value, { stream: true });
+      const parsed = parseSseChunk(remainder, chunkText);
+      remainder = parsed.remainder;
+      await processEvents(parsed.events, () => reader.cancel());
+    }
+    if (signal?.aborted) throw createAbortError(signal);
+    const tail = decoder.decode();
+    if (tail) {
+      const parsed = parseSseChunk(remainder, tail);
+      remainder = parsed.remainder;
+      await processEvents(parsed.events, () => reader.cancel());
+    }
+    await processEvents(flushSseChunk(remainder), () => reader.cancel());
+  } finally {
+    if (signal) signal.removeEventListener('abort', onAbort);
+    reader.releaseLock();
+  }
+
+  if (donePayload) return donePayload;
+  return { answer, citations };
+}
+
+// ---------------------------------------------------------------------------
+// Entity resolution (one-click reversible dedup)
+// ---------------------------------------------------------------------------
+
+export interface ListResolutionCandidatesOptions {
+  threshold?: number;
+  limit?: number;
+}
+
+export function listResolutionCandidates(
+  treeId: string,
+  options?: ListResolutionCandidatesOptions,
+): Promise<ResolutionCandidatesResponse> {
+  const params = new URLSearchParams();
+  if (options?.threshold !== undefined) params.set('threshold', String(options.threshold));
+  if (options?.limit !== undefined) params.set('limit', String(options.limit));
+  const query = params.toString();
+  return requestJson<ResolutionCandidatesResponse>(
+    `/trees/${encodeURIComponent(treeId)}/resolution/candidates${query ? `?${query}` : ''}`,
+  );
+}
+
+export function mergePersons(
+  treeId: string,
+  body: MergePersonsRequest,
+): Promise<MergePersonsResponse> {
+  return requestJson<MergePersonsResponse>(
+    `/trees/${encodeURIComponent(treeId)}/resolution/merge`,
+    { method: 'POST', body },
   );
 }
