@@ -1,0 +1,96 @@
+openapi: 3.1.0
+info:
+  title: Tree API
+  version: 0.0.1
+  description: |
+    API de la plataforma genealógica Tree (contrato v0 — Ola 0: bootstrap).
+    Contrato fuente única de verdad. Los tipos TypeScript se generan desde aquí.
+servers:
+  - url: /api/v1
+    description: Prefijo por defecto
+tags:
+  - name: health
+    description: Sondas operativas
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [health]
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Servicio vivo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /ready:
+    get:
+      operationId: getReady
+      tags: [health]
+      summary: Readiness probe
+      responses:
+        "200":
+          description: Servicio listo (dependencias básicas disponibles)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadyResponse"
+        "503":
+          description: Servicio no listo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, service, version]
+      properties:
+        status:
+          type: string
+          const: ok
+        service:
+          type: string
+          examples: [tree-api]
+        version:
+          type: string
+          examples: ["0.0.1"]
+    ReadyResponse:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ready, degraded]
+        checks:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [ok, skipped, error]
+    ProblemDetails:
+      type: object
+      description: RFC 7807/9457 problem details
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        errors:
+          type: array
+          items:
+            type: object

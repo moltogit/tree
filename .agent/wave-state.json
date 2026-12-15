@@ -1,0 +1,71 @@
+{
+  "repo": "https://github.com/moltogit/tree",
+  "ux_policy_file": ".agent/UX-RULES.md",
+  "current_wave": 0,
+  "max_retries_per_milestone": 3,
+  "status": "in_progress",
+  "waves": [
+    {
+      "id": 0,
+      "branch": "wave/0-bootstrap",
+      "status": "in_progress",
+      "contract_frozen": true,
+      "milestones": [
+        { "id": "W0-M1", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W0-M2", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W0-M3", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W0-M4", "status": "pending", "retries": 0, "pr": null }
+      ]
+    },
+    {
+      "id": 1,
+      "branch": "wave/1-core-graph",
+      "status": "pending",
+      "contract_frozen": false,
+      "milestones": [
+        { "id": "W1-M1", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W1-M2", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W1-M3", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W1-M4", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W1-M5", "status": "pending", "retries": 0, "pr": null }
+      ]
+    },
+    {
+      "id": 2,
+      "branch": "wave/2-collab-gedcom",
+      "status": "pending",
+      "contract_frozen": false,
+      "milestones": [
+        { "id": "W2-M1", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W2-M2", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W2-M3", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W2-M4", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W2-M5", "status": "pending", "retries": 0, "pr": null }
+      ]
+    },
+    {
+      "id": 3,
+      "branch": "wave/3-ai-rag",
+      "status": "pending",
+      "contract_frozen": false,
+      "milestones": [
+        { "id": "W3-M1", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W3-M2", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W3-M3", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W3-M4", "status": "pending", "retries": 0, "pr": null }
+      ]
+    },
+    {
+      "id": 4,
+      "branch": "wave/4-extensions-hardening",
+      "status": "pending",
+      "contract_frozen": false,
+      "milestones": [
+        { "id": "W4-M1", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W4-M2", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W4-M3", "status": "pending", "retries": 0, "pr": null },
+        { "id": "W4-M4", "status": "pending", "retries": 0, "pr": null }
+      ]
+    }
+  ]
+}

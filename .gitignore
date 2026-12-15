@@ -1,0 +1,44 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+build/
+dist/
+
+# ---- Node ----
+node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/coverage/
+e2e/test-results/
+e2e/playwright-report/
+e2e/blob-report/
+.pnpm-store/
+
+# ---- Local services / data ----
+.env
+.env.local
+.env.*.local
+.data/
+.pgserver/
+pgdata/
+*.sqlite
+*.sqlite3
+
+# ---- Tooling / IDE ----
+.idea/
+.vscode/
+.DS_Store
+*.log
+
+# ---- Generated transient artifacts ----
+frontend/src/core/api-types.ts.tmp
