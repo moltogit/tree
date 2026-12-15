@@ -561,4 +561,50 @@ class DeleteSourceResponse(BaseModel):
     deleted_source_id: UUID
 
 
+class GedcomImportMode(StrEnum):
+    """GEDCOM import strategy contract values."""
+
+    MERGE = "merge"
+    REPLACE = "replace"
+
+
+class GedcomVersion(StrEnum):
+    """Supported GEDCOM export versions."""
+
+    V551 = "5.5.1"
+    V70 = "7.0"
+
+
+class GedcomImportRequest(BaseModel):
+    """GedcomImportRequest contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    gedcom: str = Field(min_length=1)
+    filename: str | None = Field(default=None, max_length=300)
+    mode: GedcomImportMode = GedcomImportMode.MERGE
+
+
+class GedcomImportResponse(BaseModel):
+    """GedcomImportResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tree_id: UUID
+    imported_persons: int = Field(ge=0)
+    imported_unions: int = Field(ge=0)
+    snapshot_id: UUID
+    warnings: list[str]
+
+
+class GedcomExportResponse(BaseModel):
+    """GedcomExportResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str
+    gedcom: str
+    version: GedcomVersion
+
+
 CreateTreeResponse.model_rebuild()

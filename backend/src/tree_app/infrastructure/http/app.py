@@ -19,12 +19,14 @@ from tree_app.infrastructure.db.wiring import (
     DatabaseResources,
     build_database_resources,
 )
+from tree_app.infrastructure.gedcom.service import GedcomService
 from tree_app.infrastructure.http.errors import register_exception_handlers
 from tree_app.infrastructure.http.middleware import (
     CORRELATION_HEADER,
     CorrelationIdMiddleware,
     SecurityHeadersMiddleware,
 )
+from tree_app.infrastructure.http.routes.gedcom import router as gedcom_router
 from tree_app.infrastructure.http.routes.health import router as health_router
 from tree_app.infrastructure.http.routes.links import router as links_router
 from tree_app.infrastructure.http.routes.media import router as media_router
@@ -68,6 +70,7 @@ def create_app(
     snapshot_service: SnapshotService | None = None,
     media_service: MediaService | None = None,
     source_service: SourceService | None = None,
+    gedcom_service: GedcomService | None = None,
     storage: MediaStoragePort | None = None,
 ) -> FastAPI:
     """Create and wire the Tree FastAPI application without connecting to dependencies."""
@@ -118,6 +121,9 @@ def create_app(
     resolved_source_service: SourceService | None = source_service
     if resolved_source_service is None and resources is not None:
         resolved_source_service = resources.source_service
+    resolved_gedcom_service: GedcomService | None = gedcom_service
+    if resolved_gedcom_service is None and resources is not None:
+        resolved_gedcom_service = resources.gedcom_service
     app.state.database_resources = resources
     app.state.tree_service = resolved_tree_service
     app.state.share_service = resolved_share_service
@@ -125,6 +131,7 @@ def create_app(
     app.state.storage = resolved_storage
     app.state.media_service = resolved_media_service
     app.state.source_service = resolved_source_service
+    app.state.gedcom_service = resolved_gedcom_service
 
     app.add_middleware(
         CORSMiddleware,
@@ -149,4 +156,5 @@ def create_app(
     app.include_router(snapshots_router, prefix=prefix)
     app.include_router(media_router, prefix=prefix)
     app.include_router(sources_router, prefix=prefix)
+    app.include_router(gedcom_router, prefix=prefix)
     return app

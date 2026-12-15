@@ -195,6 +195,7 @@ def test_database_resources_are_lazy_and_disposable() -> None:
     assert resources.storage is not None
     assert resources.media_service is not None
     assert resources.source_service is not None
+    assert resources.gedcom_service is not None
     asyncio.run(resources.dispose())
 
 

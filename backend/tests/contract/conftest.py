@@ -19,6 +19,8 @@ from tree_app.application.dto import (
     CreateTreeResult,
     DeleteLinkResult,
     DeletePersonResult,
+    GedcomExportResult,
+    GedcomImportResult,
     LinkView,
     MediaContentResult,
     MediaUploadTicketResult,
@@ -1070,6 +1072,92 @@ class FakeSourceService:
         return source_id
 
 
+class FakeGedcomService:
+    """In-memory GedcomService fake for HTTP contract and Schemathesis tests."""
+
+    def __init__(
+        self,
+        tree_service: FakeTreeService,
+        snapshot_service: FakeSnapshotService,
+    ) -> None:
+        self.tree_service = tree_service
+        self.snapshot_service = snapshot_service
+        self.errors: dict[str, Exception] = {}
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def _record(self, method: str, **kwargs: Any) -> None:
+        self.calls.append((method, kwargs))
+        error = self.errors.get(method)
+        if error is not None:
+            raise error
+
+    async def import_gedcom(
+        self,
+        tree_id: UUID,
+        *,
+        gedcom: str,
+        filename: str | None = None,
+        mode: str = "merge",
+    ) -> GedcomImportResult:
+        self._record(
+            "import_gedcom",
+            tree_id=tree_id,
+            gedcom=gedcom,
+            filename=filename,
+            mode=mode,
+        )
+        await self.tree_service.get_tree(tree_id)
+        snapshot = await self.snapshot_service.create_snapshot(
+            tree_id,
+            reason="gedcom_import",
+            label="Antes de importar GEDCOM",
+        )
+        persons = max(
+            1,
+            sum(
+                1
+                for line in gedcom.splitlines()
+                if line.strip().upper().endswith(" INDI")
+            ),
+        )
+        unions = sum(
+            1
+            for line in gedcom.splitlines()
+            if line.strip().upper().endswith(" FAM")
+        )
+        return GedcomImportResult(
+            tree_id=tree_id,
+            imported_persons=persons,
+            imported_unions=unions,
+            snapshot_id=snapshot.id,
+            warnings=[],
+        )
+
+    async def export_gedcom(
+        self,
+        tree_id: UUID,
+        *,
+        version: str = "5.5.1",
+    ) -> GedcomExportResult:
+        self._record("export_gedcom", tree_id=tree_id, version=version)
+        tree = await self.tree_service.get_tree(tree_id)
+        slug = "".join(
+            ch if ch.isalnum() else "-" for ch in tree.name.lower()
+        ).strip("-") or "arbol"
+        return GedcomExportResult(
+            filename=f"{slug}.ged",
+            gedcom=(
+                "0 HEAD\n"
+                "1 SOUR TREE\n"
+                "1 GEDC\n"
+                f"2 VERS {version}\n"
+                "1 CHAR UTF-8\n"
+                "0 TRLR\n"
+            ),
+            version=version,
+        )
+
+
 @pytest.fixture(scope="session")
 def contract_doc() -> dict[str, Any]:
     contract_path = Path(__file__).resolve().parents[3] / "contracts" / "openapi.yaml"
@@ -1106,12 +1194,21 @@ def fake_source_service(fake_service: FakeTreeService) -> FakeSourceService:
 
 
 @pytest.fixture
+def fake_gedcom_service(
+    fake_service: FakeTreeService,
+    fake_snapshot_service: FakeSnapshotService,
+) -> FakeGedcomService:
+    return FakeGedcomService(fake_service, fake_snapshot_service)
+
+
+@pytest.fixture
 def app_factory(
     fake_service: FakeTreeService,
     fake_share_service: FakeShareService,
     fake_snapshot_service: FakeSnapshotService,
     fake_media_service: FakeMediaService,
     fake_source_service: FakeSourceService,
+    fake_gedcom_service: FakeGedcomService,
 ) -> Callable[..., FastAPI]:
     def _factory(
         *,
@@ -1120,6 +1217,7 @@ def app_factory(
         snapshot_service: FakeSnapshotService | None = None,
         media_service: FakeMediaService | None = None,
         source_service: FakeSourceService | None = None,
+        gedcom_service: FakeGedcomService | None = None,
         readiness: bool = True,
         **settings_overrides: Any,
     ) -> FastAPI:
@@ -1151,6 +1249,14 @@ def app_factory(
             resolved_source = fake_source_service
         else:
             resolved_source = FakeSourceService(resolved_tree)
+        if gedcom_service is not None:
+            resolved_gedcom = gedcom_service
+        elif resolved_tree is fake_service:
+            resolved_gedcom = fake_gedcom_service
+        else:
+            resolved_gedcom = FakeGedcomService(
+                resolved_tree, resolved_snapshot
+            )
         return create_app(
             settings=Settings(_env_file=None, **settings_overrides),
             readiness_service=ReadinessService(checkers),
@@ -1159,6 +1265,7 @@ def app_factory(
             snapshot_service=resolved_snapshot,
             media_service=resolved_media,
             source_service=resolved_source,
+            gedcom_service=resolved_gedcom,
         )
 
     return _factory

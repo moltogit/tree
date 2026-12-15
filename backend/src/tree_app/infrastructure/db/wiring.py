@@ -16,6 +16,7 @@ from tree_app.infrastructure.db.session import (
 )
 from tree_app.infrastructure.db.snapshots.service import SnapshotService
 from tree_app.infrastructure.db.uow import SqlAlchemyUnitOfWorkFactory
+from tree_app.infrastructure.gedcom.service import GedcomService
 from tree_app.infrastructure.storage.s3 import build_media_storage
 from tree_app.infrastructure.storage.service import MediaService
 from tree_app.infrastructure.storage.sources import SourceService
@@ -36,6 +37,7 @@ class DatabaseResources:
     storage: MediaStoragePort
     media_service: MediaService
     source_service: SourceService
+    gedcom_service: GedcomService
 
     async def dispose(self) -> None:
         await self.engine.dispose()
@@ -62,6 +64,9 @@ def build_database_resources(settings: Settings) -> DatabaseResources:
         session_factory, storage, tree_service, settings
     )
     source_service = SourceService(session_factory, tree_service, settings)
+    gedcom_service = GedcomService(
+        session_factory, tree_service, snapshot_service, settings
+    )
     return DatabaseResources(
         engine=engine,
         session_factory=session_factory,
@@ -71,4 +76,5 @@ def build_database_resources(settings: Settings) -> DatabaseResources:
         storage=storage,
         media_service=media_service,
         source_service=source_service,
+        gedcom_service=gedcom_service,
     )

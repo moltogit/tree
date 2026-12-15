@@ -6,6 +6,8 @@ from tree_app.application.dto import (
     CreateLinkResult,
     DeleteLinkResult,
     DeletePersonResult,
+    GedcomExportResult,
+    GedcomImportResult,
     LinkView,
     MediaUploadTicketResult,
     QuickCreateResult,
@@ -37,6 +39,9 @@ from tree_app.infrastructure.http.schemas import (
     FuzzyDate,
     FuzzyDatePrecision,
     FuzzyDateQualifier,
+    GedcomExportResponse,
+    GedcomImportResponse,
+    GedcomVersion,
     Gender,
     Link,
     LinkKind,
@@ -360,4 +365,27 @@ def source_citation_to_schema(
         citation_text=source.citation_text,
         created_at=source.created_at,
         updated_at=source.updated_at,
+    )
+
+def gedcom_import_result_to_schema(
+    result: GedcomImportResult,
+) -> GedcomImportResponse:
+    """Build an import-GEDCOM HTTP response from its use-case result."""
+    return GedcomImportResponse(
+        tree_id=result.tree_id,
+        imported_persons=result.imported_persons,
+        imported_unions=result.imported_unions,
+        snapshot_id=result.snapshot_id,
+        warnings=list(result.warnings),
+    )
+
+
+def gedcom_export_result_to_schema(
+    result: GedcomExportResult,
+) -> GedcomExportResponse:
+    """Build an export-GEDCOM HTTP response from its use-case result."""
+    return GedcomExportResponse(
+        filename=result.filename,
+        gedcom=result.gedcom,
+        version=GedcomVersion(result.version),
     )
