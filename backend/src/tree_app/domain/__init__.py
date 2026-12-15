@@ -44,6 +44,11 @@ from tree_app.domain.value_objects.person_values import Gender as Gender
 from tree_app.domain.value_objects.person_values import Point as Point
 from tree_app.domain.value_objects.readiness import CheckState as CheckState
 from tree_app.domain.value_objects.readiness import ReadinessState as ReadinessState
+from tree_app.domain.versioning import Snapshot as Snapshot
+from tree_app.domain.versioning import (
+    SnapshotRestoreSpecification as SnapshotRestoreSpecification,
+)
+from tree_app.domain.versioning import TreeSnapshotPayload as TreeSnapshotPayload
 
 __all__ = [
     "DEFAULT_DISPLAY_NAME",
@@ -69,8 +74,11 @@ __all__ = [
     "ShareLink",
     "ShareRevokedError",
     "ShareRole",
+    "Snapshot",
+    "SnapshotRestoreSpecification",
     "Tree",
     "TreeMismatchError",
+    "TreeSnapshotPayload",
     "Union",
     "ValidationError",
 ]

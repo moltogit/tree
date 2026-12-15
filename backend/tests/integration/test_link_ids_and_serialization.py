@@ -13,6 +13,8 @@ from tree_app.application.link_ids import (
 from tree_app.application.serialization import (
     person_from_payload,
     person_to_payload,
+    tree_snapshot_from_payload,
+    tree_snapshot_to_payload,
     union_from_payload,
     union_list_from_payload,
     union_to_payload,
@@ -25,6 +27,7 @@ from tree_app.domain import (
     Gender,
     Person,
     Point,
+    TreeSnapshotPayload,
     Union,
     ValidationError,
 )
@@ -145,4 +148,37 @@ def test_person_and_union_snapshot_roundtrips_and_errors() -> None:
                     "year": "x",
                 },
             }
+        )
+
+
+def test_tree_snapshot_payload_roundtrip_and_errors() -> None:
+    now = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    tree_id = uuid4()
+    ana = Person.create(tree_id, "Ana", now=now)
+    beto = Person.create(tree_id, "Beto", now=now)
+    union = Union.create(
+        tree_id, partners=[ana.id, beto.id], now=now
+    )
+    payload = TreeSnapshotPayload.from_entities(
+        tree_id, [ana, beto], [union]
+    )
+    encoded = tree_snapshot_to_payload(payload)
+    assert encoded["version"] == 1
+    assert encoded["tree_id"] == str(tree_id)
+    decoded = tree_snapshot_from_payload(encoded)
+    assert decoded == payload
+
+    with pytest.raises(ValidationError):
+        tree_snapshot_from_payload("not-a-dict")
+    with pytest.raises(ValidationError):
+        tree_snapshot_from_payload(
+            {"tree_id": str(tree_id), "persons": "bad", "unions": []}
+        )
+    with pytest.raises(ValidationError):
+        tree_snapshot_from_payload(
+            {"tree_id": str(tree_id), "persons": [], "unions": "bad"}
+        )
+    with pytest.raises(ValidationError):
+        tree_snapshot_from_payload(
+            {"tree_id": str(uuid4()), "persons": encoded["persons"], "unions": []}
         )

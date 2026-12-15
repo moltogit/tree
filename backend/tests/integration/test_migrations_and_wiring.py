@@ -18,6 +18,7 @@ _CORE_TABLES = {
     "union_children",
     "undo_entries",
     "share_links",
+    "snapshots",
 }
 
 
@@ -127,6 +128,56 @@ def test_share_links_migration_is_reversible_and_has_expected_schema(
     assert columns["token"] == "character varying"
 
 
+def test_snapshots_migration_is_reversible_and_has_expected_schema(
+    database_url: str,
+) -> None:
+    config = alembic_config(database_url)
+    command.upgrade(config, "head")
+
+    command.downgrade(config, "0002_share_links")
+    downgraded = asyncio.run(table_names(database_url))
+    assert "snapshots" not in downgraded
+    assert "share_links" in downgraded
+    assert "trees" in downgraded
+
+    command.upgrade(config, "head")
+    assert "snapshots" in asyncio.run(table_names(database_url))
+
+    async def inspect() -> tuple[set[str], dict[str, str]]:
+        engine = create_async_engine(database_url)
+        try:
+            async with engine.connect() as connection:
+                indexes = await connection.execute(
+                    text(
+                        "SELECT indexname FROM pg_indexes "
+                        "WHERE schemaname = 'public' AND tablename = 'snapshots'"
+                    )
+                )
+                columns = await connection.execute(
+                    text(
+                        "SELECT column_name, data_type FROM information_schema.columns "
+                        "WHERE table_name = 'snapshots'"
+                    )
+                )
+                return (
+                    {str(row[0]) for row in indexes},
+                    {str(row[0]): str(row[1]) for row in columns},
+                )
+        finally:
+            await engine.dispose()
+
+    indexes, columns = asyncio.run(inspect())
+    assert "ix_snapshots_tree_id_created_at" in indexes
+    assert columns["id"] == "uuid"
+    assert columns["tree_id"] == "uuid"
+    assert columns["label"] == "character varying"
+    assert columns["reason"] == "character varying"
+    assert columns["created_at"] == "timestamp with time zone"
+    assert columns["person_count"] == "integer"
+    assert columns["union_count"] == "integer"
+    assert columns["payload"] == "jsonb"
+
+
 def test_database_resources_are_lazy_and_disposable() -> None:
     settings = Settings(
         env="test",
@@ -137,4 +188,6 @@ def test_database_resources_are_lazy_and_disposable() -> None:
     assert resources.engine.url.drivername == "postgresql+asyncpg"
     assert resources.tree_service is not None
     assert resources.session_factory is not None
+    assert resources.share_service is not None
+    assert resources.snapshot_service is not None
     asyncio.run(resources.dispose())

@@ -7,6 +7,7 @@ from fastapi import Request
 from tree_app.application.services.graph_service import TreeService
 from tree_app.infrastructure.auth.service import ShareService
 from tree_app.infrastructure.config import Settings
+from tree_app.infrastructure.db.snapshots.service import SnapshotService
 
 
 def get_tree_service(request: Request) -> TreeService:
@@ -18,6 +19,12 @@ def get_tree_service(request: Request) -> TreeService:
 def get_share_service(request: Request) -> ShareService:
     """Resolve the application ShareService from application state."""
     service: ShareService = request.app.state.share_service
+    return service
+
+
+def get_snapshot_service(request: Request) -> SnapshotService:
+    """Resolve the application SnapshotService from application state."""
+    service: SnapshotService = request.app.state.snapshot_service
     return service
 
 

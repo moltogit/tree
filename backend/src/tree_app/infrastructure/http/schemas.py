@@ -405,4 +405,45 @@ class SharedTreeResponse(BaseModel):
     policy: SharedPrivacyPolicy
 
 
+class Snapshot(BaseModel):
+    """Snapshot contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    tree_id: UUID
+    label: str | None
+    reason: str | None
+    created_at: datetime
+    person_count: int = Field(ge=0)
+    union_count: int = Field(ge=0)
+
+
+class CreateSnapshotRequest(BaseModel):
+    """CreateSnapshotRequest contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str | None = Field(default=None, max_length=200)
+    reason: str | None = Field(default=None, max_length=200)
+
+
+class SnapshotListResponse(BaseModel):
+    """SnapshotListResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    snapshots: list[Snapshot]
+
+
+class RestoreSnapshotResponse(BaseModel):
+    """RestoreSnapshotResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    snapshot_id: UUID
+    restored_at: datetime
+    backup_snapshot_id: UUID | None
+
+
 CreateTreeResponse.model_rebuild()
