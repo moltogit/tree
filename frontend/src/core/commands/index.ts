@@ -58,6 +58,10 @@ export class CommandManager implements CommandStack {
 
   getSnapshot = (): HistorySnapshot => this.snapshot;
 
+  peekUndo(): Command | null {
+    return this.undoStack[this.undoStack.length - 1] ?? null;
+  }
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => {

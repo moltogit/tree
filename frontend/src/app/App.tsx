@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Toaster } from 'sonner';
+import { AiChatButton, AiChatDrawer } from '@/features/ai-chat';
 import { ApiHealthIndicator, CanvasPage } from '@/features/canvas';
+import { DedupBadge } from '@/features/dedup';
 import { GedcomDropzone, GedcomImportButton } from '@/features/gedcom';
 import { HistoryDrawer } from '@/features/history';
 import { CommandPalette, InspectorDrawer } from '@/features/inspector';
@@ -33,6 +35,7 @@ function getShareToken(): string | null {
 
 export function App() {
   const [queryClient] = useState(createQueryClient);
+  const [aiChatOpen, setAiChatOpen] = useState(false);
   const shareToken = getShareToken();
 
   return (
@@ -54,12 +57,18 @@ export function App() {
               Tree
             </span>
             <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+              <DedupBadge />
+              <AiChatButton
+                open={aiChatOpen}
+                onToggle={() => setAiChatOpen((value) => !value)}
+              />
               <GedcomImportButton />
               <ShareButton />
               <HistoryDrawer />
               <ApiHealthIndicator />
             </div>
           </header>
+          <AiChatDrawer open={aiChatOpen} onClose={() => setAiChatOpen(false)} />
           <InspectorDrawer />
           <CommandPalette />
         </div>
