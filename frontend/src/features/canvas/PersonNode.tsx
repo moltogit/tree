@@ -1,0 +1,304 @@
+import { memo, useEffect, useRef, useState } from 'react';
+import {
+  Baby,
+  Heart,
+  Info,
+  Trash2,
+  UserPlus,
+} from 'lucide-react';
+import { Handle, NodeToolbar, Position, type Node, type NodeProps } from '@xyflow/react';
+import { useWorkspaceStore } from '@/core/state/workspaceStore';
+import { renamePersonInline } from './actions';
+import { useCanvasActions, useDragFeedback, type PersonNodeData } from './canvasContext';
+
+export type PersonFlowNode = Node<PersonNodeData, 'person'>;
+
+const ROOT_PLACEHOLDER = 'Empezá acá — escribí un nombre';
+const DEFAULT_NAME = 'Sin nombre';
+
+const HANDLE_STYLE = {
+  width: 12,
+  height: 12,
+  background: '#d6d3d1',
+  border: '2px solid #ffffff',
+  boxShadow: '0 1px 3px rgba(28,25,23,0.25)',
+} as const;
+
+const TOOLBAR_BUTTON_CLASS =
+  'nodrag nopan inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium text-stone-600 transition-colors hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400';
+
+interface PersonNameEditorProps {
+  personId: string;
+  initialValue: string;
+  isRoot: boolean;
+}
+
+function PersonNameEditor({ personId, initialValue, isRoot }: PersonNameEditorProps) {
+  const [draft, setDraft] = useState(initialValue);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const cancelledRef = useRef(false);
+  const committedRef = useRef(false);
+
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }, []);
+
+  function finishEditing(value: string): void {
+    if (committedRef.current || cancelledRef.current) return;
+    committedRef.current = true;
+    useWorkspaceStore.getState().stopEditing();
+    const trimmed = value.trim();
+    if (trimmed) {
+      const current = useWorkspaceStore.getState().persons[personId]?.display_name;
+      if (trimmed !== current) {
+        void renamePersonInline(personId, trimmed);
+      }
+    }
+  }
+
+  function cancelEditing(): void {
+    cancelledRef.current = true;
+    useWorkspaceStore.getState().stopEditing();
+  }
+
+  return (
+    <input
+      ref={inputRef}
+      data-testid="person-name-input"
+      aria-label={isRoot ? 'Nombre de la persona raíz' : 'Nombre de la persona'}
+      value={draft}
+      placeholder={isRoot ? ROOT_PLACEHOLDER : DEFAULT_NAME}
+      autoFocus
+      maxLength={200}
+      onChange={(event) => setDraft(event.target.value)}
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.stopPropagation();
+          finishEditing(draft);
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelEditing();
+        }
+      }}
+      onBlur={() => finishEditing(draft)}
+      className="nodrag nopan w-full rounded-md border border-stone-300 bg-white px-1.5 py-0.5 text-sm font-medium tracking-tight text-stone-900 outline-none placeholder:font-normal placeholder:text-stone-400 focus:border-stone-500 focus:ring-2 focus:ring-stone-200"
+    />
+  );
+}
+
+function PersonNodeComponent({ id, data, selected }: NodeProps<PersonFlowNode>) {
+  const { person, isRoot, isEditing } = data;
+  const actions = useCanvasActions();
+  const dragFeedback = useDragFeedback();
+  const isTarget = dragFeedback?.targetId === id;
+  const isValidTarget = isTarget && dragFeedback?.valid === true;
+  const isInvalidTarget = isTarget && dragFeedback?.valid === false;
+
+  const isEmptyName = person.display_name === DEFAULT_NAME || person.display_name.trim() === '';
+  const initialDraft = isEmptyName ? '' : person.display_name;
+
+  const cardClasses = [
+    'relative flex min-h-[76px] w-56 flex-col justify-center rounded-2xl border bg-white/95 px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.04),0_8px_24px_rgba(28,25,23,0.06)] transition-[box-shadow,border-color,background-color] backdrop-blur-sm',
+    selected
+      ? 'border-stone-500 ring-2 ring-stone-400/60 shadow-[0_2px_4px_rgba(28,25,23,0.08),0_12px_32px_rgba(28,25,23,0.12)]'
+      : 'border-stone-200/90 hover:border-stone-300',
+    isValidTarget ? '!border-emerald-500 !bg-emerald-50/90 ring-2 ring-emerald-400/70' : '',
+    isInvalidTarget ? '!border-rose-500 !bg-rose-50/90 ring-2 ring-rose-400/70' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const isPlaceholderShown = isRoot && isEmptyName && !isEditing;
+
+  const content = (
+    <>
+      {isEditing ? (
+        <PersonNameEditor
+          key={id}
+          personId={id}
+          initialValue={initialDraft}
+          isRoot={isRoot}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            actions.onStartEditing(id);
+          }}
+          className={`nodrag block max-w-full truncate rounded text-left text-sm font-medium tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-300 ${
+            isPlaceholderShown || isEmptyName
+              ? 'text-stone-400'
+              : 'cursor-text text-stone-800 hover:text-stone-950'
+          }`}
+          title="Editar nombre"
+        >
+          {isPlaceholderShown ? ROOT_PLACEHOLDER : isEmptyName ? DEFAULT_NAME : person.display_name}
+        </button>
+      )}
+      {isInvalidTarget && dragFeedback?.reason ? (
+        <div
+          role="tooltip"
+          className="pointer-events-none absolute -top-9 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md bg-rose-600 px-2 py-1 text-[11px] font-medium text-white shadow-md"
+        >
+          {dragFeedback.reason}
+        </div>
+      ) : null}
+      {isValidTarget ? (
+        <div
+          role="tooltip"
+          className="pointer-events-none absolute -top-9 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white shadow-md"
+        >
+          Soltar para vincular
+        </div>
+      ) : null}
+    </>
+  );
+
+  return (
+    <div
+      data-testid={`person-node-${id}`}
+      data-person-name={person.display_name}
+      data-link-feedback={isValidTarget ? 'valid' : isInvalidTarget ? 'invalid' : undefined}
+      className="relative w-56"
+    >
+      {isRoot ? (
+        <div data-testid="root-card" className={cardClasses}>
+          {content}
+          <span className="pointer-events-none absolute right-2 top-1.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-stone-300">
+            Raíz
+          </span>
+        </div>
+      ) : (
+        <div className={cardClasses}>{content}</div>
+      )}
+
+      <Handle
+        id="top"
+        type="source"
+        position={Position.Top}
+        data-testid={`handle-top-${id}`}
+        aria-label="Conector superior: agregar padre o madre"
+        style={HANDLE_STYLE}
+      />
+      <Handle
+        id="right"
+        type="source"
+        position={Position.Right}
+        data-testid={`handle-right-${id}`}
+        aria-label="Conector derecho: agregar pareja"
+        style={HANDLE_STYLE}
+      />
+      <Handle
+        id="bottom"
+        type="source"
+        position={Position.Bottom}
+        data-testid={`handle-bottom-${id}`}
+        aria-label="Conector inferior: agregar hijo o hija"
+        style={HANDLE_STYLE}
+      />
+      <Handle
+        id="left"
+        type="source"
+        position={Position.Left}
+        data-testid={`handle-left-${id}`}
+        aria-label="Conector izquierdo: agregar pareja"
+        style={HANDLE_STYLE}
+      />
+
+      <NodeToolbar
+        nodeId={id}
+        isVisible={Boolean(selected)}
+        position={Position.Top}
+        offset={14}
+      >
+        <div
+          data-testid="node-toolbar"
+          role="toolbar"
+          aria-label={`Acciones para ${person.display_name || DEFAULT_NAME}`}
+          className="nodrag nopan flex items-center gap-0.5 rounded-xl border border-stone-200/90 bg-white/95 p-1 shadow-[0_4px_16px_rgba(28,25,23,0.12)] backdrop-blur-sm"
+        >
+          <button
+            type="button"
+            data-testid="add-parent"
+            aria-label="Agregar padre o madre"
+            title="Agregar padre o madre"
+            className={TOOLBAR_BUTTON_CLASS}
+            onClick={(event) => {
+              event.stopPropagation();
+              actions.onAddRelative(id, 'parent');
+            }}
+          >
+            <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Padre/Madre</span>
+          </button>
+          <button
+            type="button"
+            data-testid="add-partner"
+            aria-label="Agregar pareja"
+            title="Agregar pareja"
+            className={TOOLBAR_BUTTON_CLASS}
+            onClick={(event) => {
+              event.stopPropagation();
+              actions.onAddRelative(id, 'partner');
+            }}
+          >
+            <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Pareja</span>
+          </button>
+          <button
+            type="button"
+            data-testid="add-child"
+            aria-label="Agregar hijo o hija"
+            title="Agregar hijo o hija"
+            className={TOOLBAR_BUTTON_CLASS}
+            onClick={(event) => {
+              event.stopPropagation();
+              actions.onAddRelative(id, 'child');
+            }}
+          >
+            <Baby className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Hijo/a</span>
+          </button>
+          <button
+            type="button"
+            data-testid="details-button"
+            aria-label="Ver detalles"
+            title="Ver detalles"
+            className={TOOLBAR_BUTTON_CLASS}
+            onClick={(event) => {
+              event.stopPropagation();
+              actions.onOpenInspector(id);
+            }}
+          >
+            <Info className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Detalles</span>
+          </button>
+          <button
+            type="button"
+            data-testid="delete-person-button"
+            aria-label="Eliminar persona"
+            title="Eliminar persona"
+            className={`${TOOLBAR_BUTTON_CLASS} hover:bg-rose-50 hover:text-rose-700`}
+            onClick={(event) => {
+              event.stopPropagation();
+              actions.onDeletePerson(id);
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Eliminar</span>
+          </button>
+        </div>
+      </NodeToolbar>
+    </div>
+  );
+}
+
+export const PersonNode = memo(PersonNodeComponent);
