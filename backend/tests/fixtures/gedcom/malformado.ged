@@ -1,0 +1,28 @@
+0 HEAD
+1 SOUR TREE
+1 GEDC
+2 VERS 5.5.1
+1 CHAR UTF-8
+esto no es una línea gedcom
+0 @I1@ INDI
+1 NAME Pedro /Sano/
+1 SEX M
+1 BIRT
+2 DATE 1950
+0 @I2@ INDI
+1 NAME Rosa /Sana/
+1 SEX F
+99 LEVEL JUMP
+0 @I1@ INDI
+1 NAME Duplicado
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I999@
+1 CHIL @I2@
+1 CHIL @I404@
+0 @F2@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 HUSB @I3@
+1 CHIL @I1@
+0 TRLR

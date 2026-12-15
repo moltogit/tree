@@ -8,6 +8,7 @@ from tree_app.application.services.graph_service import TreeService
 from tree_app.infrastructure.auth.service import ShareService
 from tree_app.infrastructure.config import Settings
 from tree_app.infrastructure.db.snapshots.service import SnapshotService
+from tree_app.infrastructure.gedcom.service import GedcomService
 from tree_app.infrastructure.storage.service import MediaService
 from tree_app.infrastructure.storage.sources import SourceService
 
@@ -45,4 +46,10 @@ def get_media_service(request: Request) -> MediaService:
 def get_source_service(request: Request) -> SourceService:
     """Resolve the SourceService from application state."""
     service: SourceService = request.app.state.source_service
+    return service
+
+
+def get_gedcom_service(request: Request) -> GedcomService:
+    """Resolve the GEDCOM anti-corruption service from application state."""
+    service: GedcomService = request.app.state.gedcom_service
     return service

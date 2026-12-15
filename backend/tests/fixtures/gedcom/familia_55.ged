@@ -1,0 +1,73 @@
+﻿0 HEAD
+1 SOUR TREE
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Juan /Pérez/
+1 SEX M
+1 BIRT
+2 DATE 1930-03-10
+2 PLAC Rosario, Santa Fe
+1 DEAT
+2 DATE AFT 2000
+2 PLAC Córdoba
+1 NOTE Fundador de la familia
+0 @I2@ INDI
+1 NAME María /Gómez/
+1 SEX F
+1 BIRT
+2 DATE ABT 1932
+2 PLAC Santa Fe
+0 @I3@ INDI
+1 NAME Carlos /Pérez/
+1 SEX M
+1 BIRT
+2 DATE BET 1955 AND 1956
+2 PLAC Rosario
+0 @I4@ INDI
+1 NAME Lucía /Pérez/
+1 SEX F
+1 BIRT
+2 DATE 1958-07-20
+2 PLAC Rosario
+0 @I5@ INDI
+1 NAME Ana /Díaz/
+1 SEX F
+1 BIRT
+2 DATE BEF 1960
+2 PLAC Buenos Aires
+1 NOTE Segunda esposa de Carlos
+0 @I6@ INDI
+1 NAME Pedro /Ruiz/
+1 SEX M
+1 BIRT
+2 DATE 1957-02-11
+2 PLAC Mendoza
+0 @I7@ INDI
+1 NAME Sofía /Pérez/
+1 SEX F
+1 BIRT
+2 DATE 1980-01-15
+2 PLAC Rosario
+0 @I8@ INDI
+1 NAME Mateo /Ruiz/
+1 SEX M
+1 BIRT
+2 DATE 1982-11-02
+2 PLAC Mendoza
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 CHIL @I3@
+1 CHIL @I4@
+0 @F2@ FAM
+1 HUSB @I3@
+1 WIFE @I5@
+1 CHIL @I7@
+0 @F3@ FAM
+1 HUSB @I6@
+1 WIFE @I4@
+1 CHIL @I8@
+0 TRLR

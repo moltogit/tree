@@ -126,3 +126,22 @@ class SourceCitationResult:
     """Wrapper kept for callers that prefer explicit result DTOs."""
 
     source: SourceCitation
+
+@dataclass(frozen=True, slots=True)
+class GedcomImportResult:
+    """Outcome of a GEDCOM import (with automatic pre-import snapshot)."""
+
+    tree_id: UUID
+    imported_persons: int
+    imported_unions: int
+    snapshot_id: UUID
+    warnings: list[str]
+
+
+@dataclass(frozen=True, slots=True)
+class GedcomExportResult:
+    """Serialized GEDCOM document ready for download."""
+
+    filename: str
+    gedcom: str
+    version: str
