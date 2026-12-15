@@ -38,6 +38,190 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar árboles */
+        get: operations["listTrees"];
+        put?: never;
+        /**
+         * Crear árbol con persona raíz (onboarding cero)
+         * @description Crea un árbol y, por defecto, una persona raíz placeholder ("Sin nombre") para
+         *     que el canvas quede listo de inmediato sin asistentes de configuración.
+         */
+        post: operations["createTree"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        /** Obtener árbol */
+        get: operations["getTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Actualizar nombre del árbol */
+        patch: operations["updateTree"];
+        trace?: never;
+    };
+    "/trees/{tree_id}/subgraph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Obtener subgrafo del árbol para el canvas
+         * @description Devuelve personas, uniones y enlaces del árbol (o del vecindario de
+         *     `root_person_id` si se indica, hasta `depth` saltos) en una sola llamada.
+         */
+        get: operations["getSubgraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/persons/quick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crear persona (y opcionalmente un familiar conectado) en una sola llamada
+         * @description Operación atómica pensada para drag & drop: acepta payload mínimo
+         *     (`display_name` opcional, default "Sin nombre") y, si se indica
+         *     `relative_to_person_id` + `relation_kind`, crea además la unión/filiación
+         *     correspondiente y devuelve el token de deshacer de toda la operación.
+         */
+        post: operations["quickCreatePerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persons/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: components["parameters"]["PersonId"];
+            };
+            cookie?: never;
+        };
+        /** Obtener persona */
+        get: operations["getPerson"];
+        put?: never;
+        post?: never;
+        /**
+         * Soft-delete de persona con token de deshacer
+         * @description Elimina lógicamente la persona y sus enlaces de forma reversible. No requiere
+         *     confirmación en UI: el frontend aplica Optimistic UI y ofrece Deshacer.
+         */
+        delete: operations["deletePerson"];
+        options?: never;
+        head?: never;
+        /**
+         * Actualización parcial (autosave campo por campo)
+         * @description Semántica estricta de PATCH: solo se modifican los campos presentes en el
+         *     cuerpo. Devuelve la persona actualizada y un `undo_token` para revertir.
+         */
+        patch: operations["updatePerson"];
+        trace?: never;
+    };
+    "/trees/{tree_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unir dos personas existentes (pareja o filiación padre/madre→hijo/a)
+         * @description Crea una relación entre dos personas existentes del mismo árbol. Para
+         *     `parent_child`, `person_id` es el padre/madre y `other_person_id` el hijo/a.
+         *     Rechaza ciclos ancestrales con 409 y `code: "ancestry_cycle"`.
+         */
+        post: operations["createLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+                /** @description Identificador opaco de enlace devuelto por el subgrafo o al crear el enlace. */
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Desvincular relación sin borrar personas */
+        delete: operations["deleteLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/undo/{undo_token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+                undo_token: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revertir una operación estructural mediante su token */
+        post: operations["undoOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -47,7 +231,7 @@ export interface components {
             status: "ok";
             /** @example tree-api */
             service: string;
-            /** @example 0.0.1 */
+            /** @example 0.1.0 */
             version: string;
         };
         ReadyResponse: {
@@ -66,11 +250,193 @@ export interface components {
             detail?: string;
             /** Format: uri-reference */
             instance?: string;
-            errors?: Record<string, never>[];
+            /** @description Código máquina-legible (p. ej. ancestry_cycle, not_found, undo_expired) */
+            code?: string;
+            errors?: {
+                loc?: (string | number)[];
+                msg?: string;
+                type?: string;
+            }[];
+        };
+        Point: {
+            x: number;
+            y: number;
+        };
+        /**
+         * @description Fecha genealógica difusa. `raw` es la representación editable principal
+         *     ("1900", "1900-05", "1900-05-12", "ABT 1900", "BEF 1950", "AFT 1900",
+         *     "BET 1900 AND 1910"). Los componentes normalizados son opcionales y los
+         *     completa el backend si no se envían.
+         */
+        FuzzyDate: {
+            raw: string;
+            /** @enum {string} */
+            qualifier?: "exact" | "about" | "before" | "after" | "between" | "unknown";
+            /** @enum {string} */
+            precision?: "year" | "month" | "day" | "unknown";
+            year?: number | null;
+            month?: number | null;
+            day?: number | null;
+            end_year?: number | null;
+            end_month?: number | null;
+            end_day?: number | null;
+        };
+        /** @enum {string} */
+        Gender: "unknown" | "male" | "female" | "other";
+        Tree: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        TreeListResponse: {
+            trees: components["schemas"]["Tree"][];
+        };
+        /**
+         * @description Ambos campos son opcionales. `name` por defecto es "Mi árbol" y
+         *     `create_root_person` por defecto es `true`.
+         */
+        CreateTreeRequest: {
+            name?: string;
+            create_root_person?: boolean;
+        };
+        CreateTreeResponse: {
+            tree: components["schemas"]["Tree"];
+            root_person: components["schemas"]["Person"] | null;
+        };
+        UpdateTreeRequest: {
+            name: string;
+        };
+        Person: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tree_id: string;
+            display_name: string;
+            gender: components["schemas"]["Gender"];
+            birth_date: components["schemas"]["FuzzyDate"] | null;
+            death_date: components["schemas"]["FuzzyDate"] | null;
+            birth_place: string | null;
+            death_place: string | null;
+            notes: string | null;
+            position: components["schemas"]["Point"] | null;
+            /** @description Estimación calculada por el backend (sin death_date y nacimiento reciente/desconocido). */
+            is_living: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        Union: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tree_id: string;
+            partners: string[];
+            children: string[];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        Link: {
+            /** @description Identificador opaco usado en DELETE /trees/{tree_id}/links/{link_id}. */
+            id: string;
+            /** Format: uuid */
+            tree_id: string;
+            /** @enum {string} */
+            kind: "partner" | "parent_child";
+            /** Format: uuid */
+            source_person_id: string;
+            /** Format: uuid */
+            target_person_id: string;
+            /** Format: uuid */
+            union_id: string | null;
+        };
+        SubgraphResponse: {
+            tree: components["schemas"]["Tree"];
+            persons: components["schemas"]["Person"][];
+            unions: components["schemas"]["Union"][];
+            links: components["schemas"]["Link"][];
+        };
+        QuickCreatePersonRequest: {
+            /** @description Si se omite o está vacío, se usa "Sin nombre". */
+            display_name?: string;
+            position?: components["schemas"]["Point"] | null;
+            relative_to_person_id?: string | null;
+            relation_kind?: ("parent" | "partner" | "child") | null;
+        } & unknown;
+        QuickCreatePersonResponse: {
+            person: components["schemas"]["Person"];
+            links: components["schemas"]["Link"][];
+            union: components["schemas"]["Union"] | null;
+            undo_token: string;
+        };
+        UpdatePersonRequest: {
+            display_name?: string;
+            gender?: components["schemas"]["Gender"];
+            birth_date?: components["schemas"]["FuzzyDate"] | null;
+            death_date?: components["schemas"]["FuzzyDate"] | null;
+            birth_place?: string | null;
+            death_place?: string | null;
+            notes?: string | null;
+            position?: components["schemas"]["Point"] | null;
+        };
+        UpdatePersonResponse: {
+            person: components["schemas"]["Person"];
+            undo_token: string | null;
+        };
+        DeletePersonResponse: {
+            /** Format: uuid */
+            deleted_person_id: string;
+            undo_token: string;
+        };
+        CreateLinkRequest: {
+            /** @enum {string} */
+            kind: "partner" | "parent_child";
+            /**
+             * Format: uuid
+             * @description Para parent_child es el padre/madre; para partner es indistinto.
+             */
+            person_id: string;
+            /** Format: uuid */
+            other_person_id: string;
+        };
+        CreateLinkResponse: {
+            link: components["schemas"]["Link"];
+            union: components["schemas"]["Union"] | null;
+            undo_token: string;
+        };
+        DeleteLinkResponse: {
+            deleted_link_id: string;
+            undo_token: string;
+        };
+        UndoResponse: {
+            undone: boolean;
+            /** @enum {string} */
+            action: "quick_create" | "update_person" | "delete_person" | "create_link" | "delete_link";
+            /** Format: uuid */
+            tree_id: string;
         };
     };
-    responses: never;
-    parameters: never;
+    responses: {
+        /** @description Error RFC 7807/9457 */
+        Problem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetails"];
+            };
+        };
+    };
+    parameters: {
+        TreeId: string;
+        PersonId: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -106,7 +472,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Servicio listo (dependencias básicas disponibles) */
+            /** @description Servicio listo */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -115,15 +481,305 @@ export interface operations {
                     "application/json": components["schemas"]["ReadyResponse"];
                 };
             };
-            /** @description Servicio no listo */
-            503: {
+            503: components["responses"]["Problem"];
+        };
+    };
+    listTrees: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Árboles disponibles */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["TreeListResponse"];
                 };
             };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateTreeRequest"];
+            };
+        };
+        responses: {
+            /** @description Árbol creado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateTreeResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Árbol */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tree"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTreeRequest"];
+            };
+        };
+        responses: {
+            /** @description Árbol actualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tree"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSubgraph: {
+        parameters: {
+            query?: {
+                root_person_id?: string;
+                depth?: number;
+            };
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subgrafo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubgraphResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    quickCreatePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuickCreatePersonRequest"];
+            };
+        };
+        responses: {
+            /** @description Persona creada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickCreatePersonResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: components["parameters"]["PersonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Persona */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deletePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: components["parameters"]["PersonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Persona eliminada reversiblemente */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletePersonResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updatePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: components["parameters"]["PersonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePersonRequest"];
+            };
+        };
+        responses: {
+            /** @description Persona actualizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdatePersonResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Enlace creado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateLinkResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+                /** @description Identificador opaco de enlace devuelto por el subgrafo o al crear el enlace. */
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enlace eliminado reversiblemente */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteLinkResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    undoOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+                undo_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación revertida */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndoResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
         };
     };
 }

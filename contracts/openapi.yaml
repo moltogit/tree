@@ -1,16 +1,20 @@
 openapi: 3.1.0
 info:
   title: Tree API
-  version: 0.0.1
+  version: 0.1.0
   description: |
-    API de la plataforma genealógica Tree (contrato v0 — Ola 0: bootstrap).
-    Contrato fuente única de verdad. Los tipos TypeScript se generan desde aquí.
+    API de la plataforma genealógica Tree (contrato v1 — Ola 1: núcleo del grafo y UX
+    de manipulación directa). Contrato fuente única de verdad; los tipos TS del frontend
+    se generan desde aquí.
 servers:
   - url: /api/v1
     description: Prefijo por defecto
 tags:
   - name: health
-    description: Sondas operativas
+  - name: trees
+  - name: persons
+  - name: links
+  - name: undo
 paths:
   /health:
     get:
@@ -31,18 +35,295 @@ paths:
       summary: Readiness probe
       responses:
         "200":
-          description: Servicio listo (dependencias básicas disponibles)
+          description: Servicio listo
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReadyResponse"
         "503":
-          description: Servicio no listo
+          $ref: "#/components/responses/Problem"
+  /trees:
+    get:
+      operationId: listTrees
+      tags: [trees]
+      summary: Listar árboles
+      responses:
+        "200":
+          description: Árboles disponibles
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ProblemDetails"
+                $ref: "#/components/schemas/TreeListResponse"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createTree
+      tags: [trees]
+      summary: Crear árbol con persona raíz (onboarding cero)
+      description: |
+        Crea un árbol y, por defecto, una persona raíz placeholder ("Sin nombre") para
+        que el canvas quede listo de inmediato sin asistentes de configuración.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTreeRequest"
+      responses:
+        "201":
+          description: Árbol creado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateTreeResponse"
+        default:
+          $ref: "#/components/responses/Problem"
+  /trees/{tree_id}:
+    parameters:
+      - $ref: "#/components/parameters/TreeId"
+    get:
+      operationId: getTree
+      tags: [trees]
+      summary: Obtener árbol
+      responses:
+        "200":
+          description: Árbol
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tree"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateTree
+      tags: [trees]
+      summary: Actualizar nombre del árbol
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTreeRequest"
+      responses:
+        "200":
+          description: Árbol actualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tree"
+        default:
+          $ref: "#/components/responses/Problem"
+  /trees/{tree_id}/subgraph:
+    parameters:
+      - $ref: "#/components/parameters/TreeId"
+    get:
+      operationId: getSubgraph
+      tags: [trees]
+      summary: Obtener subgrafo del árbol para el canvas
+      description: |
+        Devuelve personas, uniones y enlaces del árbol (o del vecindario de
+        `root_person_id` si se indica, hasta `depth` saltos) en una sola llamada.
+      parameters:
+        - name: root_person_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: depth
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 12
+            default: 12
+      responses:
+        "200":
+          description: Subgrafo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubgraphResponse"
+        default:
+          $ref: "#/components/responses/Problem"
+  /trees/{tree_id}/persons/quick:
+    parameters:
+      - $ref: "#/components/parameters/TreeId"
+    post:
+      operationId: quickCreatePerson
+      tags: [persons]
+      summary: Crear persona (y opcionalmente un familiar conectado) en una sola llamada
+      description: |
+        Operación atómica pensada para drag & drop: acepta payload mínimo
+        (`display_name` opcional, default "Sin nombre") y, si se indica
+        `relative_to_person_id` + `relation_kind`, crea además la unión/filiación
+        correspondiente y devuelve el token de deshacer de toda la operación.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuickCreatePersonRequest"
+      responses:
+        "201":
+          description: Persona creada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuickCreatePersonResponse"
+        default:
+          $ref: "#/components/responses/Problem"
+  /persons/{person_id}:
+    parameters:
+      - $ref: "#/components/parameters/PersonId"
+    get:
+      operationId: getPerson
+      tags: [persons]
+      summary: Obtener persona
+      responses:
+        "200":
+          description: Persona
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Person"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updatePerson
+      tags: [persons]
+      summary: Actualización parcial (autosave campo por campo)
+      description: |
+        Semántica estricta de PATCH: solo se modifican los campos presentes en el
+        cuerpo. Devuelve la persona actualizada y un `undo_token` para revertir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePersonRequest"
+      responses:
+        "200":
+          description: Persona actualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdatePersonResponse"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deletePerson
+      tags: [persons]
+      summary: Soft-delete de persona con token de deshacer
+      description: |
+        Elimina lógicamente la persona y sus enlaces de forma reversible. No requiere
+        confirmación en UI: el frontend aplica Optimistic UI y ofrece Deshacer.
+      responses:
+        "200":
+          description: Persona eliminada reversiblemente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletePersonResponse"
+        default:
+          $ref: "#/components/responses/Problem"
+  /trees/{tree_id}/links:
+    parameters:
+      - $ref: "#/components/parameters/TreeId"
+    post:
+      operationId: createLink
+      tags: [links]
+      summary: Unir dos personas existentes (pareja o filiación padre/madre→hijo/a)
+      description: |
+        Crea una relación entre dos personas existentes del mismo árbol. Para
+        `parent_child`, `person_id` es el padre/madre y `other_person_id` el hijo/a.
+        Rechaza ciclos ancestrales con 409 y `code: "ancestry_cycle"`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLinkRequest"
+      responses:
+        "201":
+          description: Enlace creado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateLinkResponse"
+        default:
+          $ref: "#/components/responses/Problem"
+  /trees/{tree_id}/links/{link_id}:
+    parameters:
+      - $ref: "#/components/parameters/TreeId"
+      - name: link_id
+        in: path
+        required: true
+        description: Identificador opaco de enlace devuelto por el subgrafo o al crear el enlace.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 512
+    delete:
+      operationId: deleteLink
+      tags: [links]
+      summary: Desvincular relación sin borrar personas
+      responses:
+        "200":
+          description: Enlace eliminado reversiblemente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteLinkResponse"
+        default:
+          $ref: "#/components/responses/Problem"
+  /trees/{tree_id}/undo/{undo_token}:
+    parameters:
+      - $ref: "#/components/parameters/TreeId"
+      - name: undo_token
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+    post:
+      operationId: undoOperation
+      tags: [undo]
+      summary: Revertir una operación estructural mediante su token
+      responses:
+        "200":
+          description: Operación revertida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UndoResponse"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
+  parameters:
+    TreeId:
+      name: tree_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PersonId:
+      name: person_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Problem:
+      description: Error RFC 7807/9457
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
   schemas:
     HealthResponse:
       type: object
@@ -57,7 +338,7 @@ components:
           examples: [tree-api]
         version:
           type: string
-          examples: ["0.0.1"]
+          examples: ["0.1.0"]
     ReadyResponse:
       type: object
       additionalProperties: false
@@ -90,7 +371,415 @@ components:
         instance:
           type: string
           format: uri-reference
+        code:
+          type: string
+          description: Código máquina-legible (p. ej. ancestry_cycle, not_found, undo_expired)
         errors:
           type: array
           items:
             type: object
+            properties:
+              loc:
+                type: array
+                items:
+                  oneOf:
+                    - type: string
+                    - type: integer
+              msg:
+                type: string
+              type:
+                type: string
+    Point:
+      type: object
+      additionalProperties: false
+      required: [x, y]
+      properties:
+        x:
+          type: number
+        y:
+          type: number
+    FuzzyDate:
+      type: object
+      additionalProperties: false
+      description: |
+        Fecha genealógica difusa. `raw` es la representación editable principal
+        ("1900", "1900-05", "1900-05-12", "ABT 1900", "BEF 1950", "AFT 1900",
+        "BET 1900 AND 1910"). Los componentes normalizados son opcionales y los
+        completa el backend si no se envían.
+      required: [raw]
+      properties:
+        raw:
+          type: string
+          minLength: 1
+          maxLength: 120
+        qualifier:
+          type: string
+          enum: [exact, about, before, after, between, unknown]
+        precision:
+          type: string
+          enum: [year, month, day, unknown]
+        year:
+          type: [integer, "null"]
+        month:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 12
+        day:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 31
+        end_year:
+          type: [integer, "null"]
+        end_month:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 12
+        end_day:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 31
+    Gender:
+      type: string
+      enum: [unknown, male, female, other]
+    Tree:
+      type: object
+      additionalProperties: false
+      required: [id, name, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TreeListResponse:
+      type: object
+      additionalProperties: false
+      required: [trees]
+      properties:
+        trees:
+          type: array
+          items:
+            $ref: "#/components/schemas/Tree"
+    CreateTreeRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Ambos campos son opcionales. `name` por defecto es "Mi árbol" y
+        `create_root_person` por defecto es `true`.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        create_root_person:
+          type: boolean
+    CreateTreeResponse:
+      type: object
+      additionalProperties: false
+      required: [tree, root_person]
+      properties:
+        tree:
+          $ref: "#/components/schemas/Tree"
+        root_person:
+          oneOf:
+            - $ref: "#/components/schemas/Person"
+            - type: "null"
+    UpdateTreeRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+    Person:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - tree_id
+        - display_name
+        - gender
+        - birth_date
+        - death_date
+        - birth_place
+        - death_place
+        - notes
+        - position
+        - is_living
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        tree_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        gender:
+          $ref: "#/components/schemas/Gender"
+        birth_date:
+          oneOf:
+            - $ref: "#/components/schemas/FuzzyDate"
+            - type: "null"
+        death_date:
+          oneOf:
+            - $ref: "#/components/schemas/FuzzyDate"
+            - type: "null"
+        birth_place:
+          type: [string, "null"]
+          maxLength: 200
+        death_place:
+          type: [string, "null"]
+          maxLength: 200
+        notes:
+          type: [string, "null"]
+          maxLength: 10000
+        position:
+          oneOf:
+            - $ref: "#/components/schemas/Point"
+            - type: "null"
+        is_living:
+          type: boolean
+          description: Estimación calculada por el backend (sin death_date y nacimiento reciente/desconocido).
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Union:
+      type: object
+      additionalProperties: false
+      required: [id, tree_id, partners, children, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tree_id:
+          type: string
+          format: uuid
+        partners:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 2
+        children:
+          type: array
+          items:
+            type: string
+            format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Link:
+      type: object
+      additionalProperties: false
+      required: [id, tree_id, kind, source_person_id, target_person_id, union_id]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: Identificador opaco usado en DELETE /trees/{tree_id}/links/{link_id}.
+        tree_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [partner, parent_child]
+        source_person_id:
+          type: string
+          format: uuid
+        target_person_id:
+          type: string
+          format: uuid
+        union_id:
+          type: [string, "null"]
+          format: uuid
+    SubgraphResponse:
+      type: object
+      additionalProperties: false
+      required: [tree, persons, unions, links]
+      properties:
+        tree:
+          $ref: "#/components/schemas/Tree"
+        persons:
+          type: array
+          items:
+            $ref: "#/components/schemas/Person"
+        unions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Union"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/Link"
+    QuickCreatePersonRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name:
+          type: string
+          maxLength: 200
+          description: Si se omite o está vacío, se usa "Sin nombre".
+        position:
+          oneOf:
+            - $ref: "#/components/schemas/Point"
+            - type: "null"
+        relative_to_person_id:
+          oneOf:
+            - type: string
+              format: uuid
+            - type: "null"
+        relation_kind:
+          oneOf:
+            - type: string
+              enum: [parent, partner, child]
+            - type: "null"
+      allOf:
+        - if:
+            properties:
+              relative_to_person_id:
+                type: string
+            required: [relative_to_person_id]
+          then:
+            required: [relation_kind]
+    QuickCreatePersonResponse:
+      type: object
+      additionalProperties: false
+      required: [person, links, union, undo_token]
+      properties:
+        person:
+          $ref: "#/components/schemas/Person"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/Link"
+        union:
+          oneOf:
+            - $ref: "#/components/schemas/Union"
+            - type: "null"
+        undo_token:
+          type: string
+          minLength: 1
+    UpdatePersonRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        gender:
+          $ref: "#/components/schemas/Gender"
+        birth_date:
+          oneOf:
+            - $ref: "#/components/schemas/FuzzyDate"
+            - type: "null"
+        death_date:
+          oneOf:
+            - $ref: "#/components/schemas/FuzzyDate"
+            - type: "null"
+        birth_place:
+          type: [string, "null"]
+          maxLength: 200
+        death_place:
+          type: [string, "null"]
+          maxLength: 200
+        notes:
+          type: [string, "null"]
+          maxLength: 10000
+        position:
+          oneOf:
+            - $ref: "#/components/schemas/Point"
+            - type: "null"
+    UpdatePersonResponse:
+      type: object
+      additionalProperties: false
+      required: [person, undo_token]
+      properties:
+        person:
+          $ref: "#/components/schemas/Person"
+        undo_token:
+          oneOf:
+            - type: string
+            - type: "null"
+    DeletePersonResponse:
+      type: object
+      additionalProperties: false
+      required: [deleted_person_id, undo_token]
+      properties:
+        deleted_person_id:
+          type: string
+          format: uuid
+        undo_token:
+          type: string
+    CreateLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, person_id, other_person_id]
+      properties:
+        kind:
+          type: string
+          enum: [partner, parent_child]
+        person_id:
+          type: string
+          format: uuid
+          description: Para parent_child es el padre/madre; para partner es indistinto.
+        other_person_id:
+          type: string
+          format: uuid
+    CreateLinkResponse:
+      type: object
+      additionalProperties: false
+      required: [link, union, undo_token]
+      properties:
+        link:
+          $ref: "#/components/schemas/Link"
+        union:
+          oneOf:
+            - $ref: "#/components/schemas/Union"
+            - type: "null"
+        undo_token:
+          type: string
+    DeleteLinkResponse:
+      type: object
+      additionalProperties: false
+      required: [deleted_link_id, undo_token]
+      properties:
+        deleted_link_id:
+          type: string
+        undo_token:
+          type: string
+    UndoResponse:
+      type: object
+      additionalProperties: false
+      required: [undone, action, tree_id]
+      properties:
+        undone:
+          type: boolean
+        action:
+          type: string
+          enum: [quick_create, update_person, delete_person, create_link, delete_link]
+        tree_id:
+          type: string
+          format: uuid

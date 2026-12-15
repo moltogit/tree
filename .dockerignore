@@ -1,0 +1,16 @@
+.git
+.github
+.agent
+.venv
+**/.venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+frontend/dist
+e2e/test-results
+e2e/playwright-report
+.data
+.env
+*.log
