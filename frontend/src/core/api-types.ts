@@ -222,6 +222,367 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trees/{tree_id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        /** Listar enlaces compartidos del árbol */
+        get: operations["listShareLinks"];
+        put?: never;
+        /**
+         * Crear enlace compartible en 1 llamada
+         * @description Defaults seguros: rol viewer, redact_living=true. Devuelve URL lista para copiar.
+         */
+        post: operations["createShareLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/shares/{share_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+                share_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revocar enlace compartido */
+        delete: operations["revokeShareLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+            };
+            cookie?: never;
+        };
+        /** Obtener árbol compartido (público, con redacción de personas vivas) */
+        get: operations["getSharedTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share/{token}/persons/quick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Crear persona vía enlace editor */
+        post: operations["quickCreateSharedPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share/{token}/persons/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+                person_id: components["parameters"]["PersonId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Eliminar persona vía enlace editor */
+        delete: operations["deleteSharedPerson"];
+        options?: never;
+        head?: never;
+        /** Editar persona vía enlace editor */
+        patch: operations["updateSharedPerson"];
+        trace?: never;
+    };
+    "/share/{token}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Crear vínculo vía enlace editor */
+        post: operations["createSharedLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share/{token}/links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Desvincular vía enlace editor */
+        delete: operations["deleteSharedLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share/{token}/undo/{undo_token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+                undo_token: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deshacer vía enlace editor */
+        post: operations["undoSharedOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        /** Listar snapshots del árbol (más recientes primero) */
+        get: operations["listSnapshots"];
+        put?: never;
+        /** Crear snapshot manual (Memento) */
+        post: operations["createSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/snapshots/{snapshot_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restaurar árbol desde snapshot atómicamente */
+        post: operations["restoreSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/media/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Crear ticket de subida prefirmada (MinIO/S3) */
+        post: operations["createMediaUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/media/{media_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finalizar subida y adjuntar media a persona */
+        post: operations["completeMediaUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        /** Listar media del árbol (filtro opcional person_id) */
+        get: operations["listMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{media_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        /** Descargar contenido binario del media */
+        get: operations["getMediaContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        /** Listar fuentes legales (filtro opcional person_id) */
+        get: operations["listSourceCitations"];
+        put?: never;
+        /** Adjuntar fuente legal/documento a persona */
+        post: operations["createSourceCitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/{source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Eliminar fuente legal */
+        delete: operations["deleteSourceCitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/gedcom/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Importar GEDCOM 5.5.1 / 7.0 (con snapshot automático previo) */
+        post: operations["importGedcom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/gedcom/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        /** Exportar árbol a GEDCOM */
+        get: operations["exportGedcom"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -420,6 +781,180 @@ export interface components {
             action: "quick_create" | "update_person" | "delete_person" | "create_link" | "delete_link";
             /** Format: uuid */
             tree_id: string;
+        };
+        /** @enum {string} */
+        ShareRole: "viewer" | "editor";
+        ShareLink: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tree_id: string;
+            role: components["schemas"]["ShareRole"];
+            redact_living: boolean;
+            token: string;
+            url: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** Format: date-time */
+            revoked_at: string | null;
+        };
+        /** @description Defaults: role=viewer, redact_living=true (privacidad automática). */
+        CreateShareLinkRequest: {
+            role?: components["schemas"]["ShareRole"];
+            redact_living?: boolean;
+            expires_in_days?: number | null;
+        };
+        CreateShareLinkResponse: {
+            share: components["schemas"]["ShareLink"];
+        };
+        ShareListResponse: {
+            shares: components["schemas"]["ShareLink"][];
+        };
+        SharedPrivacyPolicy: {
+            redact_living: boolean;
+        };
+        SharedTreeResponse: {
+            tree: components["schemas"]["Tree"];
+            persons: components["schemas"]["Person"][];
+            unions: components["schemas"]["Union"][];
+            links: components["schemas"]["Link"][];
+            role: components["schemas"]["ShareRole"];
+            redacted_person_ids: string[];
+            policy: components["schemas"]["SharedPrivacyPolicy"];
+        };
+        Snapshot: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tree_id: string;
+            label: string | null;
+            reason: string | null;
+            /** Format: date-time */
+            created_at: string;
+            person_count: number;
+            union_count: number;
+        };
+        CreateSnapshotRequest: {
+            label?: string | null;
+            reason?: string | null;
+        };
+        SnapshotListResponse: {
+            snapshots: components["schemas"]["Snapshot"][];
+        };
+        RestoreSnapshotResponse: {
+            /** Format: uuid */
+            snapshot_id: string;
+            /** Format: date-time */
+            restored_at: string;
+            /** Format: uuid */
+            backup_snapshot_id: string | null;
+        };
+        /** @enum {string} */
+        MediaRole: "avatar" | "document" | "other";
+        MediaObject: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tree_id: string;
+            /** Format: uuid */
+            person_id: string | null;
+            role: components["schemas"]["MediaRole"];
+            filename: string;
+            content_type: string;
+            size_bytes: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description URL de descarga del contenido vía API. */
+            content_url: string;
+        };
+        MediaUploadRequest: {
+            filename: string;
+            content_type: string;
+            size_bytes: number;
+            /** Format: uuid */
+            person_id?: string | null;
+            role?: components["schemas"]["MediaRole"];
+        };
+        MediaUploadTicket: {
+            /** Format: uuid */
+            media_id: string;
+            /** Format: uri */
+            upload_url: string;
+            /** @constant */
+            method: "PUT";
+            headers: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            expires_at: string;
+        };
+        CompleteMediaUploadRequest: {
+            /** Format: uuid */
+            person_id?: string | null;
+            role?: components["schemas"]["MediaRole"];
+        };
+        MediaListResponse: {
+            media: components["schemas"]["MediaObject"][];
+        };
+        SourceCitation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tree_id: string;
+            /** Format: uuid */
+            person_id: string | null;
+            /** Format: uuid */
+            media_object_id: string | null;
+            title: string;
+            url: string | null;
+            citation_text: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CreateSourceCitationRequest: {
+            /** Format: uuid */
+            person_id?: string | null;
+            /** Format: uuid */
+            media_object_id?: string | null;
+            title: string;
+            /** Format: uri */
+            url?: string | null;
+            citation_text?: string | null;
+        };
+        SourceCitationListResponse: {
+            sources: components["schemas"]["SourceCitation"][];
+        };
+        DeleteSourceResponse: {
+            /** Format: uuid */
+            deleted_source_id: string;
+        };
+        GedcomImportRequest: {
+            gedcom: string;
+            filename?: string | null;
+            /**
+             * @description Default merge.
+             * @enum {string}
+             */
+            mode?: "merge" | "replace";
+        };
+        GedcomImportResponse: {
+            /** Format: uuid */
+            tree_id: string;
+            imported_persons: number;
+            imported_unions: number;
+            /** Format: uuid */
+            snapshot_id: string;
+            warnings: string[];
+        };
+        GedcomExportResponse: {
+            filename: string;
+            gedcom: string;
+            /** @enum {string} */
+            version: "5.5.1" | "7.0";
         };
     };
     responses: {
@@ -777,6 +1312,568 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UndoResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listShareLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enlaces del árbol */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareListResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateShareLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Enlace creado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateShareLinkResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokeShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+                share_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enlace revocado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSharedTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Árbol compartido */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedTreeResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    quickCreateSharedPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuickCreatePersonRequest"];
+            };
+        };
+        responses: {
+            /** @description Persona creada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickCreatePersonResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteSharedPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+                person_id: components["parameters"]["PersonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Persona eliminada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletePersonResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateSharedPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+                person_id: components["parameters"]["PersonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePersonRequest"];
+            };
+        };
+        responses: {
+            /** @description Persona actualizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdatePersonResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createSharedLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Enlace creado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateLinkResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteSharedLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enlace eliminado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteLinkResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    undoSharedOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token opaco del enlace compartido */
+                token: string;
+                undo_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación revertida */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndoResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listSnapshots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Snapshots */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotListResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateSnapshotRequest"];
+            };
+        };
+        responses: {
+            /** @description Snapshot creado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Snapshot"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    restoreSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Snapshot restaurado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreSnapshotResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createMediaUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Ticket de subida */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUploadTicket"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    completeMediaUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CompleteMediaUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Media adjuntada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaObject"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listMedia: {
+        parameters: {
+            query?: {
+                person_id?: string;
+            };
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Media */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaListResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMediaContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contenido binario */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listSourceCitations: {
+        parameters: {
+            query?: {
+                person_id?: string;
+            };
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fuentes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceCitationListResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createSourceCitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSourceCitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Fuente creada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceCitation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteSourceCitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fuente eliminada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteSourceResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    importGedcom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GedcomImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Importación completada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GedcomImportResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportGedcom: {
+        parameters: {
+            query?: {
+                version?: "5.5.1" | "7.0";
+            };
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GEDCOM exportado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GedcomExportResponse"];
                 };
             };
             default: components["responses"]["Problem"];

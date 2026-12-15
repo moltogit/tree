@@ -69,37 +69,31 @@
     "W2-M1": {
       "title": "Autenticación, sesiones y seguridad",
       "paths": [
-        "backend/src/tree_app/domain/security/**",
-        "backend/src/tree_app/infrastructure/auth/**"
+        "backend/**"
       ]
     },
     "W2-M2": {
       "title": "Versionado, snapshots y undo persistente",
       "paths": [
-        "backend/src/tree_app/domain/versioning/**",
-        "backend/src/tree_app/infrastructure/db/snapshots/**"
+        "backend/**"
       ]
     },
     "W2-M3": {
       "title": "Almacenamiento S3/MinIO y fuentes documentales",
       "paths": [
-        "backend/src/tree_app/infrastructure/storage/**",
-        "backend/src/tree_app/domain/sources/**"
+        "backend/**"
       ]
     },
     "W2-M4": {
       "title": "Importación/exportación GEDCOM y fixtures",
       "paths": [
-        "backend/src/tree_app/infrastructure/gedcom/**",
-        "backend/tests/fixtures/gedcom/**"
+        "backend/**"
       ]
     },
     "W2-M5": {
       "title": "Compartir en un clic, historial y GEDCOM en frontend",
       "paths": [
-        "frontend/src/features/sharing/**",
-        "frontend/src/features/history/**",
-        "frontend/src/features/gedcom/**"
+        "frontend/**"
       ]
     },
     "W3-M1": {

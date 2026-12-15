@@ -1,306 +1,830 @@
 openapi: 3.1.0
 info:
   title: Tree API
-  version: 0.1.0
-  description: |
-    API de la plataforma genealógica Tree (contrato v1 — Ola 1: núcleo del grafo y UX
+  version: 0.2.0
+  description: 'API de la plataforma genealógica Tree (contrato v1 — Ola 1: núcleo del grafo y UX
+
     de manipulación directa). Contrato fuente única de verdad; los tipos TS del frontend
+
     se generan desde aquí.
+
+    '
 servers:
-  - url: /api/v1
-    description: Prefijo por defecto
+- url: /api/v1
+  description: Prefijo por defecto
 tags:
-  - name: health
-  - name: trees
-  - name: persons
-  - name: links
-  - name: undo
+- name: health
+- name: trees
+- name: persons
+- name: links
+- name: undo
+- name: sharing
+- name: snapshots
+- name: sources
+- name: media
+- name: gedcom
 paths:
   /health:
     get:
       operationId: getHealth
-      tags: [health]
+      tags:
+      - health
       summary: Liveness probe
       responses:
-        "200":
+        '200':
           description: Servicio vivo
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/HealthResponse"
+                $ref: '#/components/schemas/HealthResponse'
   /ready:
     get:
       operationId: getReady
-      tags: [health]
+      tags:
+      - health
       summary: Readiness probe
       responses:
-        "200":
+        '200':
           description: Servicio listo
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ReadyResponse"
-        "503":
-          $ref: "#/components/responses/Problem"
+                $ref: '#/components/schemas/ReadyResponse'
+        '503':
+          $ref: '#/components/responses/Problem'
   /trees:
     get:
       operationId: listTrees
-      tags: [trees]
+      tags:
+      - trees
       summary: Listar árboles
       responses:
-        "200":
+        '200':
           description: Árboles disponibles
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TreeListResponse"
+                $ref: '#/components/schemas/TreeListResponse'
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: '#/components/responses/Problem'
     post:
       operationId: createTree
-      tags: [trees]
+      tags:
+      - trees
       summary: Crear árbol con persona raíz (onboarding cero)
-      description: |
-        Crea un árbol y, por defecto, una persona raíz placeholder ("Sin nombre") para
+      description: 'Crea un árbol y, por defecto, una persona raíz placeholder ("Sin nombre") para
+
         que el canvas quede listo de inmediato sin asistentes de configuración.
+
+        '
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateTreeRequest"
+              $ref: '#/components/schemas/CreateTreeRequest'
       responses:
-        "201":
+        '201':
           description: Árbol creado
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CreateTreeResponse"
+                $ref: '#/components/schemas/CreateTreeResponse'
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: '#/components/responses/Problem'
   /trees/{tree_id}:
     parameters:
-      - $ref: "#/components/parameters/TreeId"
+    - $ref: '#/components/parameters/TreeId'
     get:
       operationId: getTree
-      tags: [trees]
+      tags:
+      - trees
       summary: Obtener árbol
       responses:
-        "200":
+        '200':
           description: Árbol
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Tree"
+                $ref: '#/components/schemas/Tree'
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: '#/components/responses/Problem'
     patch:
       operationId: updateTree
-      tags: [trees]
+      tags:
+      - trees
       summary: Actualizar nombre del árbol
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/UpdateTreeRequest"
+              $ref: '#/components/schemas/UpdateTreeRequest'
       responses:
-        "200":
+        '200':
           description: Árbol actualizado
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Tree"
+                $ref: '#/components/schemas/Tree'
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: '#/components/responses/Problem'
   /trees/{tree_id}/subgraph:
     parameters:
-      - $ref: "#/components/parameters/TreeId"
+    - $ref: '#/components/parameters/TreeId'
     get:
       operationId: getSubgraph
-      tags: [trees]
+      tags:
+      - trees
       summary: Obtener subgrafo del árbol para el canvas
-      description: |
-        Devuelve personas, uniones y enlaces del árbol (o del vecindario de
+      description: 'Devuelve personas, uniones y enlaces del árbol (o del vecindario de
+
         `root_person_id` si se indica, hasta `depth` saltos) en una sola llamada.
+
+        '
       parameters:
-        - name: root_person_id
-          in: query
-          required: false
-          schema:
-            type: string
-            format: uuid
-        - name: depth
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 12
-            default: 12
+      - name: root_person_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: depth
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 12
+          default: 12
       responses:
-        "200":
+        '200':
           description: Subgrafo
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SubgraphResponse"
+                $ref: '#/components/schemas/SubgraphResponse'
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: '#/components/responses/Problem'
   /trees/{tree_id}/persons/quick:
     parameters:
-      - $ref: "#/components/parameters/TreeId"
+    - $ref: '#/components/parameters/TreeId'
     post:
       operationId: quickCreatePerson
-      tags: [persons]
+      tags:
+      - persons
       summary: Crear persona (y opcionalmente un familiar conectado) en una sola llamada
-      description: |
-        Operación atómica pensada para drag & drop: acepta payload mínimo
+      description: 'Operación atómica pensada para drag & drop: acepta payload mínimo
+
         (`display_name` opcional, default "Sin nombre") y, si se indica
+
         `relative_to_person_id` + `relation_kind`, crea además la unión/filiación
+
         correspondiente y devuelve el token de deshacer de toda la operación.
+
+        '
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/QuickCreatePersonRequest"
+              $ref: '#/components/schemas/QuickCreatePersonRequest'
       responses:
-        "201":
+        '201':
           description: Persona creada
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/QuickCreatePersonResponse"
+                $ref: '#/components/schemas/QuickCreatePersonResponse'
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: '#/components/responses/Problem'
   /persons/{person_id}:
     parameters:
-      - $ref: "#/components/parameters/PersonId"
+    - $ref: '#/components/parameters/PersonId'
     get:
       operationId: getPerson
-      tags: [persons]
+      tags:
+      - persons
       summary: Obtener persona
       responses:
-        "200":
+        '200':
           description: Persona
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Person"
+                $ref: '#/components/schemas/Person'
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: '#/components/responses/Problem'
     patch:
       operationId: updatePerson
-      tags: [persons]
+      tags:
+      - persons
       summary: Actualización parcial (autosave campo por campo)
-      description: |
-        Semántica estricta de PATCH: solo se modifican los campos presentes en el
+      description: 'Semántica estricta de PATCH: solo se modifican los campos presentes en el
+
         cuerpo. Devuelve la persona actualizada y un `undo_token` para revertir.
+
+        '
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/UpdatePersonRequest"
+              $ref: '#/components/schemas/UpdatePersonRequest'
       responses:
-        "200":
+        '200':
           description: Persona actualizada
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UpdatePersonResponse"
+                $ref: '#/components/schemas/UpdatePersonResponse'
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: '#/components/responses/Problem'
     delete:
       operationId: deletePerson
-      tags: [persons]
+      tags:
+      - persons
       summary: Soft-delete de persona con token de deshacer
-      description: |
-        Elimina lógicamente la persona y sus enlaces de forma reversible. No requiere
+      description: 'Elimina lógicamente la persona y sus enlaces de forma reversible. No requiere
+
         confirmación en UI: el frontend aplica Optimistic UI y ofrece Deshacer.
+
+        '
       responses:
-        "200":
+        '200':
           description: Persona eliminada reversiblemente
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/DeletePersonResponse"
+                $ref: '#/components/schemas/DeletePersonResponse'
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: '#/components/responses/Problem'
   /trees/{tree_id}/links:
     parameters:
-      - $ref: "#/components/parameters/TreeId"
+    - $ref: '#/components/parameters/TreeId'
     post:
       operationId: createLink
-      tags: [links]
+      tags:
+      - links
       summary: Unir dos personas existentes (pareja o filiación padre/madre→hijo/a)
-      description: |
-        Crea una relación entre dos personas existentes del mismo árbol. Para
+      description: 'Crea una relación entre dos personas existentes del mismo árbol. Para
+
         `parent_child`, `person_id` es el padre/madre y `other_person_id` el hijo/a.
+
         Rechaza ciclos ancestrales con 409 y `code: "ancestry_cycle"`.
+
+        '
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateLinkRequest"
+              $ref: '#/components/schemas/CreateLinkRequest'
       responses:
-        "201":
+        '201':
           description: Enlace creado
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CreateLinkResponse"
+                $ref: '#/components/schemas/CreateLinkResponse'
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: '#/components/responses/Problem'
   /trees/{tree_id}/links/{link_id}:
     parameters:
-      - $ref: "#/components/parameters/TreeId"
-      - name: link_id
-        in: path
-        required: true
-        description: Identificador opaco de enlace devuelto por el subgrafo o al crear el enlace.
-        schema:
-          type: string
-          minLength: 1
-          maxLength: 512
+    - $ref: '#/components/parameters/TreeId'
+    - name: link_id
+      in: path
+      required: true
+      description: Identificador opaco de enlace devuelto por el subgrafo o al crear el enlace.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
     delete:
       operationId: deleteLink
-      tags: [links]
+      tags:
+      - links
       summary: Desvincular relación sin borrar personas
       responses:
-        "200":
+        '200':
           description: Enlace eliminado reversiblemente
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/DeleteLinkResponse"
+                $ref: '#/components/schemas/DeleteLinkResponse'
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: '#/components/responses/Problem'
   /trees/{tree_id}/undo/{undo_token}:
     parameters:
-      - $ref: "#/components/parameters/TreeId"
-      - name: undo_token
-        in: path
-        required: true
-        schema:
-          type: string
-          minLength: 1
-          maxLength: 128
+    - $ref: '#/components/parameters/TreeId'
+    - name: undo_token
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
     post:
       operationId: undoOperation
-      tags: [undo]
+      tags:
+      - undo
       summary: Revertir una operación estructural mediante su token
       responses:
-        "200":
+        '200':
           description: Operación revertida
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UndoResponse"
+                $ref: '#/components/schemas/UndoResponse'
         default:
-          $ref: "#/components/responses/Problem"
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/shares:
+    parameters:
+    - &id001
+      $ref: '#/components/parameters/TreeId'
+    get:
+      operationId: listShareLinks
+      tags:
+      - sharing
+      summary: Listar enlaces compartidos del árbol
+      responses:
+        '200':
+          description: Enlaces del árbol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareListResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createShareLink
+      tags:
+      - sharing
+      summary: Crear enlace compartible en 1 llamada
+      description: 'Defaults seguros: rol viewer, redact_living=true. Devuelve URL lista para copiar.'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateShareLinkRequest'
+      responses:
+        '201':
+          description: Enlace creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateShareLinkResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/shares/{share_id}:
+    parameters:
+    - *id001
+    - name: share_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    delete:
+      operationId: revokeShareLink
+      tags:
+      - sharing
+      summary: Revocar enlace compartido
+      responses:
+        '200':
+          description: Enlace revocado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareLink'
+        default:
+          $ref: '#/components/responses/Problem'
+  /share/{token}:
+    parameters:
+    - &id002
+      name: token
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Token opaco del enlace compartido
+    get:
+      operationId: getSharedTree
+      tags:
+      - sharing
+      summary: Obtener árbol compartido (público, con redacción de personas vivas)
+      responses:
+        '200':
+          description: Árbol compartido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedTreeResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /share/{token}/persons/quick:
+    parameters:
+    - *id002
+    post:
+      operationId: quickCreateSharedPerson
+      tags:
+      - sharing
+      summary: Crear persona vía enlace editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuickCreatePersonRequest'
+      responses:
+        '201':
+          description: Persona creada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuickCreatePersonResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /share/{token}/persons/{person_id}:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/PersonId'
+    patch:
+      operationId: updateSharedPerson
+      tags:
+      - sharing
+      summary: Editar persona vía enlace editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePersonRequest'
+      responses:
+        '200':
+          description: Persona actualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdatePersonResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteSharedPerson
+      tags:
+      - sharing
+      summary: Eliminar persona vía enlace editor
+      responses:
+        '200':
+          description: Persona eliminada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletePersonResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /share/{token}/links:
+    parameters:
+    - *id002
+    post:
+      operationId: createSharedLink
+      tags:
+      - sharing
+      summary: Crear vínculo vía enlace editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLinkRequest'
+      responses:
+        '201':
+          description: Enlace creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateLinkResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /share/{token}/links/{link_id}:
+    parameters:
+    - *id002
+    - name: link_id
+      in: path
+      required: true
+      schema:
+        type: string
+    delete:
+      operationId: deleteSharedLink
+      tags:
+      - sharing
+      summary: Desvincular vía enlace editor
+      responses:
+        '200':
+          description: Enlace eliminado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteLinkResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /share/{token}/undo/{undo_token}:
+    parameters:
+    - *id002
+    - name: undo_token
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: undoSharedOperation
+      tags:
+      - sharing
+      summary: Deshacer vía enlace editor
+      responses:
+        '200':
+          description: Operación revertida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UndoResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/snapshots:
+    parameters:
+    - *id001
+    get:
+      operationId: listSnapshots
+      tags:
+      - snapshots
+      summary: Listar snapshots del árbol (más recientes primero)
+      responses:
+        '200':
+          description: Snapshots
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotListResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createSnapshot
+      tags:
+      - snapshots
+      summary: Crear snapshot manual (Memento)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSnapshotRequest'
+      responses:
+        '201':
+          description: Snapshot creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/snapshots/{snapshot_id}/restore:
+    parameters:
+    - *id001
+    - name: snapshot_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: restoreSnapshot
+      tags:
+      - snapshots
+      summary: Restaurar árbol desde snapshot atómicamente
+      responses:
+        '200':
+          description: Snapshot restaurado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestoreSnapshotResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/media/uploads:
+    parameters:
+    - *id001
+    post:
+      operationId: createMediaUpload
+      tags:
+      - media
+      summary: Crear ticket de subida prefirmada (MinIO/S3)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaUploadRequest'
+      responses:
+        '201':
+          description: Ticket de subida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaUploadTicket'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/media/{media_id}/complete:
+    parameters:
+    - *id001
+    - name: media_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: completeMediaUpload
+      tags:
+      - media
+      summary: Finalizar subida y adjuntar media a persona
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteMediaUploadRequest'
+      responses:
+        '200':
+          description: Media adjuntada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaObject'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/media:
+    parameters:
+    - *id001
+    get:
+      operationId: listMedia
+      tags:
+      - media
+      summary: Listar media del árbol (filtro opcional person_id)
+      parameters:
+      - name: person_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Media
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaListResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /media/{media_id}/content:
+    parameters:
+    - name: media_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getMediaContent
+      tags:
+      - media
+      summary: Descargar contenido binario del media
+      responses:
+        '200':
+          description: Contenido binario
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/sources:
+    parameters:
+    - *id001
+    get:
+      operationId: listSourceCitations
+      tags:
+      - sources
+      summary: Listar fuentes legales (filtro opcional person_id)
+      parameters:
+      - name: person_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Fuentes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceCitationListResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createSourceCitation
+      tags:
+      - sources
+      summary: Adjuntar fuente legal/documento a persona
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSourceCitationRequest'
+      responses:
+        '201':
+          description: Fuente creada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceCitation'
+        default:
+          $ref: '#/components/responses/Problem'
+  /sources/{source_id}:
+    parameters:
+    - name: source_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    delete:
+      operationId: deleteSourceCitation
+      tags:
+      - sources
+      summary: Eliminar fuente legal
+      responses:
+        '200':
+          description: Fuente eliminada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteSourceResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/gedcom/import:
+    parameters:
+    - *id001
+    post:
+      operationId: importGedcom
+      tags:
+      - gedcom
+      summary: Importar GEDCOM 5.5.1 / 7.0 (con snapshot automático previo)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GedcomImportRequest'
+      responses:
+        '201':
+          description: Importación completada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GedcomImportResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/gedcom/export:
+    parameters:
+    - *id001
+    get:
+      operationId: exportGedcom
+      tags:
+      - gedcom
+      summary: Exportar árbol a GEDCOM
+      parameters:
+      - name: version
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 5.5.1
+          - '7.0'
+      responses:
+        '200':
+          description: GEDCOM exportado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GedcomExportResponse'
+        default:
+          $ref: '#/components/responses/Problem'
 components:
   parameters:
     TreeId:
@@ -323,39 +847,54 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: "#/components/schemas/ProblemDetails"
+            $ref: '#/components/schemas/ProblemDetails'
   schemas:
     HealthResponse:
       type: object
       additionalProperties: false
-      required: [status, service, version]
+      required:
+      - status
+      - service
+      - version
       properties:
         status:
           type: string
           const: ok
         service:
           type: string
-          examples: [tree-api]
+          examples:
+          - tree-api
         version:
           type: string
-          examples: ["0.1.0"]
+          examples:
+          - 0.1.0
     ReadyResponse:
       type: object
       additionalProperties: false
-      required: [status, checks]
+      required:
+      - status
+      - checks
       properties:
         status:
           type: string
-          enum: [ready, degraded]
+          enum:
+          - ready
+          - degraded
         checks:
           type: object
           additionalProperties:
             type: string
-            enum: [ok, skipped, error]
+            enum:
+            - ok
+            - skipped
+            - error
     ProblemDetails:
       type: object
       description: RFC 7807/9457 problem details
-      required: [type, title, status]
+      required:
+      - type
+      - title
+      - status
       properties:
         type:
           type: string
@@ -383,8 +922,8 @@ components:
                 type: array
                 items:
                   oneOf:
-                    - type: string
-                    - type: integer
+                  - type: string
+                  - type: integer
               msg:
                 type: string
               type:
@@ -392,7 +931,9 @@ components:
     Point:
       type: object
       additionalProperties: false
-      required: [x, y]
+      required:
+      - x
+      - y
       properties:
         x:
           type: number
@@ -401,12 +942,17 @@ components:
     FuzzyDate:
       type: object
       additionalProperties: false
-      description: |
-        Fecha genealógica difusa. `raw` es la representación editable principal
+      description: 'Fecha genealógica difusa. `raw` es la representación editable principal
+
         ("1900", "1900-05", "1900-05-12", "ABT 1900", "BEF 1950", "AFT 1900",
+
         "BET 1900 AND 1910"). Los componentes normalizados son opcionales y los
+
         completa el backend si no se envían.
-      required: [raw]
+
+        '
+      required:
+      - raw
       properties:
         raw:
           type: string
@@ -414,37 +960,67 @@ components:
           maxLength: 120
         qualifier:
           type: string
-          enum: [exact, about, before, after, between, unknown]
+          enum:
+          - exact
+          - about
+          - before
+          - after
+          - between
+          - unknown
         precision:
           type: string
-          enum: [year, month, day, unknown]
+          enum:
+          - year
+          - month
+          - day
+          - unknown
         year:
-          type: [integer, "null"]
+          type:
+          - integer
+          - 'null'
         month:
-          type: [integer, "null"]
+          type:
+          - integer
+          - 'null'
           minimum: 1
           maximum: 12
         day:
-          type: [integer, "null"]
+          type:
+          - integer
+          - 'null'
           minimum: 1
           maximum: 31
         end_year:
-          type: [integer, "null"]
+          type:
+          - integer
+          - 'null'
         end_month:
-          type: [integer, "null"]
+          type:
+          - integer
+          - 'null'
           minimum: 1
           maximum: 12
         end_day:
-          type: [integer, "null"]
+          type:
+          - integer
+          - 'null'
           minimum: 1
           maximum: 31
     Gender:
       type: string
-      enum: [unknown, male, female, other]
+      enum:
+      - unknown
+      - male
+      - female
+      - other
     Tree:
       type: object
       additionalProperties: false
-      required: [id, name, created_at, updated_at]
+      required:
+      - id
+      - name
+      - created_at
+      - updated_at
       properties:
         id:
           type: string
@@ -462,18 +1038,21 @@ components:
     TreeListResponse:
       type: object
       additionalProperties: false
-      required: [trees]
+      required:
+      - trees
       properties:
         trees:
           type: array
           items:
-            $ref: "#/components/schemas/Tree"
+            $ref: '#/components/schemas/Tree'
     CreateTreeRequest:
       type: object
       additionalProperties: false
-      description: |
-        Ambos campos son opcionales. `name` por defecto es "Mi árbol" y
+      description: 'Ambos campos son opcionales. `name` por defecto es "Mi árbol" y
+
         `create_root_person` por defecto es `true`.
+
+        '
       properties:
         name:
           type: string
@@ -484,18 +1063,21 @@ components:
     CreateTreeResponse:
       type: object
       additionalProperties: false
-      required: [tree, root_person]
+      required:
+      - tree
+      - root_person
       properties:
         tree:
-          $ref: "#/components/schemas/Tree"
+          $ref: '#/components/schemas/Tree'
         root_person:
           oneOf:
-            - $ref: "#/components/schemas/Person"
-            - type: "null"
+          - $ref: '#/components/schemas/Person'
+          - type: 'null'
     UpdateTreeRequest:
       type: object
       additionalProperties: false
-      required: [name]
+      required:
+      - name
       properties:
         name:
           type: string
@@ -505,19 +1087,19 @@ components:
       type: object
       additionalProperties: false
       required:
-        - id
-        - tree_id
-        - display_name
-        - gender
-        - birth_date
-        - death_date
-        - birth_place
-        - death_place
-        - notes
-        - position
-        - is_living
-        - created_at
-        - updated_at
+      - id
+      - tree_id
+      - display_name
+      - gender
+      - birth_date
+      - death_date
+      - birth_place
+      - death_place
+      - notes
+      - position
+      - is_living
+      - created_at
+      - updated_at
       properties:
         id:
           type: string
@@ -530,28 +1112,34 @@ components:
           minLength: 1
           maxLength: 200
         gender:
-          $ref: "#/components/schemas/Gender"
+          $ref: '#/components/schemas/Gender'
         birth_date:
           oneOf:
-            - $ref: "#/components/schemas/FuzzyDate"
-            - type: "null"
+          - $ref: '#/components/schemas/FuzzyDate'
+          - type: 'null'
         death_date:
           oneOf:
-            - $ref: "#/components/schemas/FuzzyDate"
-            - type: "null"
+          - $ref: '#/components/schemas/FuzzyDate'
+          - type: 'null'
         birth_place:
-          type: [string, "null"]
+          type:
+          - string
+          - 'null'
           maxLength: 200
         death_place:
-          type: [string, "null"]
+          type:
+          - string
+          - 'null'
           maxLength: 200
         notes:
-          type: [string, "null"]
+          type:
+          - string
+          - 'null'
           maxLength: 10000
         position:
           oneOf:
-            - $ref: "#/components/schemas/Point"
-            - type: "null"
+          - $ref: '#/components/schemas/Point'
+          - type: 'null'
         is_living:
           type: boolean
           description: Estimación calculada por el backend (sin death_date y nacimiento reciente/desconocido).
@@ -564,7 +1152,13 @@ components:
     Union:
       type: object
       additionalProperties: false
-      required: [id, tree_id, partners, children, created_at, updated_at]
+      required:
+      - id
+      - tree_id
+      - partners
+      - children
+      - created_at
+      - updated_at
       properties:
         id:
           type: string
@@ -592,7 +1186,13 @@ components:
     Link:
       type: object
       additionalProperties: false
-      required: [id, tree_id, kind, source_person_id, target_person_id, union_id]
+      required:
+      - id
+      - tree_id
+      - kind
+      - source_person_id
+      - target_person_id
+      - union_id
       properties:
         id:
           type: string
@@ -604,7 +1204,9 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [partner, parent_child]
+          enum:
+          - partner
+          - parent_child
         source_person_id:
           type: string
           format: uuid
@@ -612,27 +1214,33 @@ components:
           type: string
           format: uuid
         union_id:
-          type: [string, "null"]
+          type:
+          - string
+          - 'null'
           format: uuid
     SubgraphResponse:
       type: object
       additionalProperties: false
-      required: [tree, persons, unions, links]
+      required:
+      - tree
+      - persons
+      - unions
+      - links
       properties:
         tree:
-          $ref: "#/components/schemas/Tree"
+          $ref: '#/components/schemas/Tree'
         persons:
           type: array
           items:
-            $ref: "#/components/schemas/Person"
+            $ref: '#/components/schemas/Person'
         unions:
           type: array
           items:
-            $ref: "#/components/schemas/Union"
+            $ref: '#/components/schemas/Union'
         links:
           type: array
           items:
-            $ref: "#/components/schemas/Link"
+            $ref: '#/components/schemas/Link'
     QuickCreatePersonRequest:
       type: object
       additionalProperties: false
@@ -643,41 +1251,50 @@ components:
           description: Si se omite o está vacío, se usa "Sin nombre".
         position:
           oneOf:
-            - $ref: "#/components/schemas/Point"
-            - type: "null"
+          - $ref: '#/components/schemas/Point'
+          - type: 'null'
         relative_to_person_id:
           oneOf:
-            - type: string
-              format: uuid
-            - type: "null"
+          - type: string
+            format: uuid
+          - type: 'null'
         relation_kind:
           oneOf:
-            - type: string
-              enum: [parent, partner, child]
-            - type: "null"
+          - type: string
+            enum:
+            - parent
+            - partner
+            - child
+          - type: 'null'
       allOf:
-        - if:
-            properties:
-              relative_to_person_id:
-                type: string
-            required: [relative_to_person_id]
-          then:
-            required: [relation_kind]
+      - if:
+          properties:
+            relative_to_person_id:
+              type: string
+          required:
+          - relative_to_person_id
+        then:
+          required:
+          - relation_kind
     QuickCreatePersonResponse:
       type: object
       additionalProperties: false
-      required: [person, links, union, undo_token]
+      required:
+      - person
+      - links
+      - union
+      - undo_token
       properties:
         person:
-          $ref: "#/components/schemas/Person"
+          $ref: '#/components/schemas/Person'
         links:
           type: array
           items:
-            $ref: "#/components/schemas/Link"
+            $ref: '#/components/schemas/Link'
         union:
           oneOf:
-            - $ref: "#/components/schemas/Union"
-            - type: "null"
+          - $ref: '#/components/schemas/Union'
+          - type: 'null'
         undo_token:
           type: string
           minLength: 1
@@ -690,43 +1307,53 @@ components:
           minLength: 1
           maxLength: 200
         gender:
-          $ref: "#/components/schemas/Gender"
+          $ref: '#/components/schemas/Gender'
         birth_date:
           oneOf:
-            - $ref: "#/components/schemas/FuzzyDate"
-            - type: "null"
+          - $ref: '#/components/schemas/FuzzyDate'
+          - type: 'null'
         death_date:
           oneOf:
-            - $ref: "#/components/schemas/FuzzyDate"
-            - type: "null"
+          - $ref: '#/components/schemas/FuzzyDate'
+          - type: 'null'
         birth_place:
-          type: [string, "null"]
+          type:
+          - string
+          - 'null'
           maxLength: 200
         death_place:
-          type: [string, "null"]
+          type:
+          - string
+          - 'null'
           maxLength: 200
         notes:
-          type: [string, "null"]
+          type:
+          - string
+          - 'null'
           maxLength: 10000
         position:
           oneOf:
-            - $ref: "#/components/schemas/Point"
-            - type: "null"
+          - $ref: '#/components/schemas/Point'
+          - type: 'null'
     UpdatePersonResponse:
       type: object
       additionalProperties: false
-      required: [person, undo_token]
+      required:
+      - person
+      - undo_token
       properties:
         person:
-          $ref: "#/components/schemas/Person"
+          $ref: '#/components/schemas/Person'
         undo_token:
           oneOf:
-            - type: string
-            - type: "null"
+          - type: string
+          - type: 'null'
     DeletePersonResponse:
       type: object
       additionalProperties: false
-      required: [deleted_person_id, undo_token]
+      required:
+      - deleted_person_id
+      - undo_token
       properties:
         deleted_person_id:
           type: string
@@ -736,11 +1363,16 @@ components:
     CreateLinkRequest:
       type: object
       additionalProperties: false
-      required: [kind, person_id, other_person_id]
+      required:
+      - kind
+      - person_id
+      - other_person_id
       properties:
         kind:
           type: string
-          enum: [partner, parent_child]
+          enum:
+          - partner
+          - parent_child
         person_id:
           type: string
           format: uuid
@@ -751,20 +1383,25 @@ components:
     CreateLinkResponse:
       type: object
       additionalProperties: false
-      required: [link, union, undo_token]
+      required:
+      - link
+      - union
+      - undo_token
       properties:
         link:
-          $ref: "#/components/schemas/Link"
+          $ref: '#/components/schemas/Link'
         union:
           oneOf:
-            - $ref: "#/components/schemas/Union"
-            - type: "null"
+          - $ref: '#/components/schemas/Union'
+          - type: 'null'
         undo_token:
           type: string
     DeleteLinkResponse:
       type: object
       additionalProperties: false
-      required: [deleted_link_id, undo_token]
+      required:
+      - deleted_link_id
+      - undo_token
       properties:
         deleted_link_id:
           type: string
@@ -773,13 +1410,500 @@ components:
     UndoResponse:
       type: object
       additionalProperties: false
-      required: [undone, action, tree_id]
+      required:
+      - undone
+      - action
+      - tree_id
       properties:
         undone:
           type: boolean
         action:
           type: string
-          enum: [quick_create, update_person, delete_person, create_link, delete_link]
+          enum:
+          - quick_create
+          - update_person
+          - delete_person
+          - create_link
+          - delete_link
         tree_id:
           type: string
           format: uuid
+    ShareRole:
+      type: string
+      enum:
+      - viewer
+      - editor
+    ShareLink:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - tree_id
+      - role
+      - redact_living
+      - token
+      - url
+      - created_at
+      - expires_at
+      - revoked_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        tree_id:
+          type: string
+          format: uuid
+        role:
+          $ref: '#/components/schemas/ShareRole'
+        redact_living:
+          type: boolean
+        token:
+          type: string
+        url:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        revoked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    CreateShareLinkRequest:
+      type: object
+      additionalProperties: false
+      description: 'Defaults: role=viewer, redact_living=true (privacidad automática).'
+      properties:
+        role:
+          $ref: '#/components/schemas/ShareRole'
+        redact_living:
+          type: boolean
+        expires_in_days:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 3650
+    CreateShareLinkResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - share
+      properties:
+        share:
+          $ref: '#/components/schemas/ShareLink'
+    ShareListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - shares
+      properties:
+        shares:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShareLink'
+    SharedPrivacyPolicy:
+      type: object
+      additionalProperties: false
+      required:
+      - redact_living
+      properties:
+        redact_living:
+          type: boolean
+    SharedTreeResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - tree
+      - persons
+      - unions
+      - links
+      - role
+      - redacted_person_ids
+      - policy
+      properties:
+        tree:
+          $ref: '#/components/schemas/Tree'
+        persons:
+          type: array
+          items:
+            $ref: '#/components/schemas/Person'
+        unions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Union'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/Link'
+        role:
+          $ref: '#/components/schemas/ShareRole'
+        redacted_person_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        policy:
+          $ref: '#/components/schemas/SharedPrivacyPolicy'
+    Snapshot:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - tree_id
+      - label
+      - reason
+      - created_at
+      - person_count
+      - union_count
+      properties:
+        id:
+          type: string
+          format: uuid
+        tree_id:
+          type: string
+          format: uuid
+        label:
+          type:
+          - string
+          - 'null'
+        reason:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        person_count:
+          type: integer
+          minimum: 0
+        union_count:
+          type: integer
+          minimum: 0
+    CreateSnapshotRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        label:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+        reason:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+    SnapshotListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - snapshots
+      properties:
+        snapshots:
+          type: array
+          items:
+            $ref: '#/components/schemas/Snapshot'
+    RestoreSnapshotResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - snapshot_id
+      - restored_at
+      - backup_snapshot_id
+      properties:
+        snapshot_id:
+          type: string
+          format: uuid
+        restored_at:
+          type: string
+          format: date-time
+        backup_snapshot_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    MediaRole:
+      type: string
+      enum:
+      - avatar
+      - document
+      - other
+    MediaObject:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - tree_id
+      - person_id
+      - role
+      - filename
+      - content_type
+      - size_bytes
+      - created_at
+      - content_url
+      properties:
+        id:
+          type: string
+          format: uuid
+        tree_id:
+          type: string
+          format: uuid
+        person_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        role:
+          $ref: '#/components/schemas/MediaRole'
+        filename:
+          type: string
+          maxLength: 300
+        content_type:
+          type: string
+        size_bytes:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        content_url:
+          type: string
+          description: URL de descarga del contenido vía API.
+    MediaUploadRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - filename
+      - content_type
+      - size_bytes
+      properties:
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 300
+        content_type:
+          type: string
+          minLength: 1
+          maxLength: 120
+        size_bytes:
+          type: integer
+          minimum: 1
+        person_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        role:
+          $ref: '#/components/schemas/MediaRole'
+    MediaUploadTicket:
+      type: object
+      additionalProperties: false
+      required:
+      - media_id
+      - upload_url
+      - method
+      - headers
+      - expires_at
+      properties:
+        media_id:
+          type: string
+          format: uuid
+        upload_url:
+          type: string
+          format: uri
+        method:
+          type: string
+          const: PUT
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expires_at:
+          type: string
+          format: date-time
+    CompleteMediaUploadRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        person_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        role:
+          $ref: '#/components/schemas/MediaRole'
+    MediaListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - media
+      properties:
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaObject'
+    SourceCitation:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - tree_id
+      - person_id
+      - media_object_id
+      - title
+      - url
+      - citation_text
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        tree_id:
+          type: string
+          format: uuid
+        person_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        media_object_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        title:
+          type: string
+          maxLength: 300
+        url:
+          type:
+          - string
+          - 'null'
+        citation_text:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateSourceCitationRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - title
+      properties:
+        person_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        media_object_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        url:
+          type:
+          - string
+          - 'null'
+          format: uri
+        citation_text:
+          type:
+          - string
+          - 'null'
+          maxLength: 5000
+    SourceCitationListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - sources
+      properties:
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceCitation'
+    DeleteSourceResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - deleted_source_id
+      properties:
+        deleted_source_id:
+          type: string
+          format: uuid
+    GedcomImportRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - gedcom
+      properties:
+        gedcom:
+          type: string
+          minLength: 1
+        filename:
+          type:
+          - string
+          - 'null'
+          maxLength: 300
+        mode:
+          type: string
+          enum:
+          - merge
+          - replace
+          description: Default merge.
+    GedcomImportResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - tree_id
+      - imported_persons
+      - imported_unions
+      - snapshot_id
+      - warnings
+      properties:
+        tree_id:
+          type: string
+          format: uuid
+        imported_persons:
+          type: integer
+          minimum: 0
+        imported_unions:
+          type: integer
+          minimum: 0
+        snapshot_id:
+          type: string
+          format: uuid
+        warnings:
+          type: array
+          items:
+            type: string
+    GedcomExportResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - filename
+      - gedcom
+      - version
+      properties:
+        filename:
+          type: string
+        gedcom:
+          type: string
+        version:
+          type: string
+          enum:
+          - 5.5.1
+          - '7.0'

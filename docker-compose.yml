@@ -106,7 +106,7 @@ services:
       TREE_LOG_JSON: ${TREE_LOG_JSON:-true}
       TREE_API_PREFIX: /api/v1
       TREE_CORS_ORIGINS: '["http://localhost:5173","http://localhost:8080"]'
-      TREE_PUBLIC_BASE_URL: ${TREE_PUBLIC_BASE_URL:-http://localhost:8080}
+      TREE_PUBLIC_BASE_URL: ${TREE_PUBLIC_BASE_URL:-http://localhost:5173}
       # Hostnames internos fijos de la red de compose (no usar .env localhost).
       TREE_DATABASE_URL: postgresql+asyncpg://tree:tree@postgres:5432/tree
       TREE_DATABASE_POOL_SIZE: ${TREE_DATABASE_POOL_SIZE:-10}

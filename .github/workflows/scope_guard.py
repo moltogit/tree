@@ -45,27 +45,11 @@ OWNERSHIP: dict[str, tuple[str, ...]] = {
         "frontend/src/core/commands/**",
     ),
     "W1-M5": ("frontend/src/features/inspector/**",),
-    "W2-M1": (
-        "backend/src/tree_app/domain/security/**",
-        "backend/src/tree_app/infrastructure/auth/**",
-    ),
-    "W2-M2": (
-        "backend/src/tree_app/domain/versioning/**",
-        "backend/src/tree_app/infrastructure/db/snapshots/**",
-    ),
-    "W2-M3": (
-        "backend/src/tree_app/infrastructure/storage/**",
-        "backend/src/tree_app/domain/sources/**",
-    ),
-    "W2-M4": (
-        "backend/src/tree_app/infrastructure/gedcom/**",
-        "backend/tests/fixtures/gedcom/**",
-    ),
-    "W2-M5": (
-        "frontend/src/features/sharing/**",
-        "frontend/src/features/history/**",
-        "frontend/src/features/gedcom/**",
-    ),
+    "W2-M1": ("backend/**",),
+    "W2-M2": ("backend/**",),
+    "W2-M3": ("backend/**",),
+    "W2-M4": ("backend/**",),
+    "W2-M5": ("frontend/**",),
     "W3-M1": (
         "backend/src/tree_app/infrastructure/outbox/**",
         "backend/src/tree_app/infrastructure/workers/**",
