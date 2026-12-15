@@ -58,3 +58,36 @@ uv run alembic upgrade head
 
 `alembic/env.py` es asíncrono, lee `TREE_DATABASE_URL` desde settings y lo normaliza al driver
 `asyncpg`. En la ola 0 no se definen tablas.
+
+
+## Observabilidad y hardening (W4-M4)
+
+- `GET /metrics` (raíz, sin auth ni OpenAPI) expone métricas Prometheus 0.0.4:
+  requests y duración por route template, outbox procesado/pendiente, AI
+  queries y `tree_build_info`. Se desactiva con `TREE_METRICS_ENABLED=false`
+  (responde 404 `ProblemDetails`). Detalle en `infra/observability/README.md`.
+- Tracing OTel opcional: `TREE_OTEL_ENABLED=true` +
+  `TREE_OTEL_ENDPOINT=http://localhost:4318`; si faltan las dependencias OTel
+  degrada a no-op con warning. Los logs structlog agregan `trace_id` cuando hay
+  span activo (conservan `correlation_id` y `tree_id`).
+- Rate limiting por cliente con `TREE_RATE_LIMIT_PER_MINUTE` (default 600; 0 o
+  negativo desactiva). Usa Redis (`INCR` + `EXPIRE 60s`) y cae a memoria si
+  Redis no está disponible. Exentos: `/metrics`, `/health`, `/ready` y
+  preflight `OPTIONS`. Excedido: `429` `ProblemDetails` con
+  `code="rate_limited"` y `Retry-After`.
+- Headers de seguridad en API y nginx: CSP, HSTS, Permissions-Policy,
+  Cross-Origin-Resource-Policy, además de nosniff/DENY/Referrer-Policy.
+- El endpoint `GET /api/v1/trees/{tree_id}/subgraph` para árboles completos usa
+  un lector streaming de bajo costo (`SubgraphReader`) cuando hay recursos de
+  base de datos, manteniendo exactamente el contrato; los subgrafos con
+  `root_person_id` usan `TreeService`/repositorios con SQL directo.
+
+## Tests de carga
+
+```bash
+cd backend
+TREE_TEST_DATABASE_URL='postgresql://user:pass@host:5432/db' uv run pytest -s tests/load
+```
+
+Ver `tests/load/README.md` para el dataset de 5.000 nodos, umbrales y tiempos
+esperados.

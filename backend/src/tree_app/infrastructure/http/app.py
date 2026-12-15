@@ -44,6 +44,12 @@ from tree_app.infrastructure.http.middleware import (
     CorrelationIdMiddleware,
     SecurityHeadersMiddleware,
 )
+from tree_app.infrastructure.http.rate_limit import (
+    RateLimiter,
+    RateLimiterBackend,
+    RateLimitMiddleware,
+    build_exempt_paths,
+)
 from tree_app.infrastructure.http.routes.ai import router as ai_router
 from tree_app.infrastructure.http.routes.analytics import router as analytics_router
 from tree_app.infrastructure.http.routes.connectors import router as connectors_router
@@ -51,6 +57,7 @@ from tree_app.infrastructure.http.routes.gedcom import router as gedcom_router
 from tree_app.infrastructure.http.routes.health import router as health_router
 from tree_app.infrastructure.http.routes.links import router as links_router
 from tree_app.infrastructure.http.routes.media import router as media_router
+from tree_app.infrastructure.http.routes.metrics import router as metrics_router
 from tree_app.infrastructure.http.routes.persons import router as persons_router
 from tree_app.infrastructure.http.routes.resolution import router as resolution_router
 from tree_app.infrastructure.http.routes.sharing import router as sharing_router
@@ -58,7 +65,16 @@ from tree_app.infrastructure.http.routes.snapshots import router as snapshots_ro
 from tree_app.infrastructure.http.routes.sources import router as sources_router
 from tree_app.infrastructure.http.routes.trees import router as trees_router
 from tree_app.infrastructure.http.routes.undo import router as undo_router
+from tree_app.infrastructure.http.subgraph_reader import SubgraphReader
 from tree_app.infrastructure.logging import configure_logging
+from tree_app.infrastructure.observability.metrics import (
+    METRICS,
+    MetricsMiddleware,
+)
+from tree_app.infrastructure.observability.tracing import (
+    setup_tracing,
+    shutdown_tracing,
+)
 from tree_app.infrastructure.outbox.processor import OutboxProcessor
 from tree_app.infrastructure.readiness import build_readiness_service
 from tree_app.infrastructure.storage.service import MediaService
@@ -121,6 +137,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         resources: DatabaseResources | None = app.state.database_resources
         if resources is not None:
             await resources.dispose()
+        limiter = getattr(app.state, "rate_limiter", None)
+        if isinstance(limiter, RateLimiter):
+            await limiter.aclose()
+        shutdown_tracing()
 
 
 def create_app(
@@ -141,6 +161,7 @@ def create_app(
     resolution_service: ResolutionService | None = None,
     analytics_service: AnalyticsService | None = None,
     external_service: ExternalGenealogyService | None = None,
+    rate_limiter: RateLimiterBackend | None = None,
 ) -> FastAPI:
     """Create and wire the Tree FastAPI application without connecting to dependencies."""
     resolved_settings = settings if settings is not None else get_settings()
@@ -161,6 +182,18 @@ def create_app(
         if readiness_service is not None
         else build_readiness_service(resolved_settings)
     )
+    app.state.metrics = METRICS if resolved_settings.metrics_enabled else None
+    resolved_rate_limiter: RateLimiterBackend | None = None
+    if resolved_settings.rate_limit_per_minute > 0:
+        resolved_rate_limiter = (
+            rate_limiter
+            if rate_limiter is not None
+            else RateLimiter(
+                resolved_settings.rate_limit_per_minute,
+                redis_url=resolved_settings.redis_url,
+            )
+        )
+    app.state.rate_limiter = resolved_rate_limiter
 
     resources: DatabaseResources | None = None
     resolved_tree_service: TreeService | None = tree_service
@@ -276,6 +309,11 @@ def create_app(
             build_default_external_providers(resolved_settings),
         )
     app.state.database_resources = resources
+    app.state.subgraph_reader = (
+        SubgraphReader(resources.engine, resolved_settings)
+        if resources is not None
+        else None
+    )
     app.state.tree_service = resolved_tree_service
     app.state.share_service = resolved_share_service
     app.state.snapshot_service = resolved_snapshot_service
@@ -300,9 +338,17 @@ def create_app(
         allow_headers=["*"],
         expose_headers=[CORRELATION_HEADER],
     )
+    if resolved_rate_limiter is not None:
+        app.add_middleware(
+            RateLimitMiddleware,
+            limiter=resolved_rate_limiter,
+            exempt_paths=build_exempt_paths(resolved_settings.api_prefix),
+        )
+    app.add_middleware(CorrelationIdMiddleware)
     if resolved_settings.security_headers:
         app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(CorrelationIdMiddleware)
+    if resolved_settings.metrics_enabled:
+        app.add_middleware(MetricsMiddleware)
 
     register_exception_handlers(app)
     prefix = _normalize_prefix(resolved_settings.api_prefix)
@@ -320,4 +366,6 @@ def create_app(
     app.include_router(resolution_router, prefix=prefix)
     app.include_router(analytics_router, prefix=prefix)
     app.include_router(connectors_router, prefix=prefix)
+    app.include_router(metrics_router)
+    app.state.tracer_provider = setup_tracing(app, resolved_settings)
     return app

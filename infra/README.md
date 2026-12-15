@@ -46,6 +46,14 @@ termine con código 0. `make up` ejecuta el stack y luego crea el bucket; con
   npm, sin corepack) y `nginx:stable-alpine`.
 - `docker/nginx.conf` — fallback SPA a `index.html`, proxy `/api/` a `http://api:8000`,
   gzip, cache de assets y headers de seguridad.
+- `observability/prometheus.yml` — scrape de `api:8000/metrics`.
+- `observability/otel-collector.yaml` — collector OTLP HTTP (`4318`) a logging
+  y exporter Prometheus (`8889`).
+- `observability/alerts.yml` — reglas de error rate, latencia p95 y outbox.
+- `observability/grafana-dashboard.json` — dashboard de requests, errores,
+  latencia, outbox e IA.
+- `observability/README.md` — guía de métricas, endpoints, OTel/collector,
+  Prometheus/Grafana, rate limiting y CSP/HSTS.
 - `scope-manifest.json` — matriz de archivos permitidos por hito (W0..W4).
 - `scripts/check_scope.py` — validador de scope (solo stdlib).
 

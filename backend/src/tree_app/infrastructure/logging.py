@@ -7,6 +7,17 @@ from typing import Any
 import structlog
 
 from tree_app.infrastructure.config import Settings
+from tree_app.infrastructure.observability.tracing import current_trace_id
+
+
+def add_trace_id(
+    logger: Any, method_name: str, event_dict: dict[str, Any]
+) -> dict[str, Any]:
+    """Attach the active OpenTelemetry trace id to structured log events."""
+    trace_id = current_trace_id()
+    if trace_id is not None:
+        event_dict.setdefault("trace_id", trace_id)
+    return event_dict
 
 
 def configure_logging(settings: Settings) -> None:
@@ -14,6 +25,7 @@ def configure_logging(settings: Settings) -> None:
     level = logging.getLevelNamesMapping()[settings.log_level]
     shared_processors: list[Any] = [
         structlog.contextvars.merge_contextvars,
+        add_trace_id,
         structlog.processors.add_log_level,
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         structlog.processors.StackInfoRenderer(),

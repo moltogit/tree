@@ -16,6 +16,10 @@ from tree_app.domain.sources import SourceCitation
 from tree_app.infrastructure.config import Settings
 from tree_app.infrastructure.db.models import SourceCitationModel
 from tree_app.infrastructure.db.repositories import SqlAlchemyOutboxRepository
+from tree_app.infrastructure.observability.metrics import (
+    record_outbox_event_processed,
+    set_outbox_pending_events,
+)
 from tree_app.infrastructure.storage.sources import source_from_row
 from tree_app.infrastructure.vector.narrative import build_person_context
 
@@ -239,6 +243,8 @@ class OutboxProcessor:
                             event.id, datetime.now(UTC)
                         )
                         processed += 1
+                        record_outbox_event_processed(1)
+                set_outbox_pending_events(await repository.count_pending())
                 await session.commit()
             except Exception:
                 await session.rollback()

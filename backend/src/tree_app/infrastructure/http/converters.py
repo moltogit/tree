@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import date
+from typing import Any
 from uuid import UUID
+
+import orjson
 
 from tree_app.application.dto import (
     CreateLinkResult,
@@ -202,6 +206,102 @@ def subgraph_to_schema(view: SubgraphView, settings: Settings) -> SubgraphRespon
         unions=[union_to_schema(union) for union in view.unions],
         links=[link_to_schema(link) for link in view.links],
     )
+
+
+def _iso_utc(value: Any) -> str:
+    text: str = value.isoformat()
+    if text.endswith("+00:00"):
+        return text[:-6] + "Z"
+    return text
+
+
+def _fuzzy_date_payload(value: Any) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    return {
+        "raw": value.raw,
+        "qualifier": value.qualifier.value,
+        "precision": value.precision.value,
+        "year": value.year,
+        "month": value.month,
+        "day": value.day,
+        "end_year": value.end_year,
+        "end_month": value.end_month,
+        "end_day": value.end_day,
+    }
+
+
+def subgraph_to_json_bytes(view: SubgraphView, settings: Settings) -> bytes:
+    """Serialize a SubgraphView directly to contract-compatible JSON bytes.
+
+    This fast path avoids per-entity Pydantic model construction for large
+    trees (5,000+ persons) while keeping the exact contract field names and
+    types generated from ``SubgraphResponse`` in OpenAPI.
+    """
+    living_age = settings.living_age_years
+    today = date.today()
+    tree = view.tree
+    persons_payload = [
+        {
+            "id": str(person.id),
+            "tree_id": str(person.tree_id),
+            "display_name": person.display_name,
+            "gender": person.gender.value,
+            "birth_date": _fuzzy_date_payload(person.birth_date),
+            "death_date": _fuzzy_date_payload(person.death_date),
+            "birth_place": person.birth_place,
+            "death_place": person.death_place,
+            "notes": person.notes,
+            "position": (
+                None
+                if person.position is None
+                else {"x": person.position.x, "y": person.position.y}
+            ),
+            "is_living": person.is_living(
+                age_years=living_age, as_of=today
+            ),
+            "created_at": _iso_utc(person.created_at),
+            "updated_at": _iso_utc(person.updated_at),
+        }
+        for person in view.persons
+    ]
+    unions_payload = [
+        {
+            "id": str(union.id),
+            "tree_id": str(union.tree_id),
+            "partners": [str(partner_id) for partner_id in union.partners],
+            "children": [str(child_id) for child_id in union.children],
+            "created_at": _iso_utc(union.created_at),
+            "updated_at": _iso_utc(union.updated_at),
+        }
+        for union in view.unions
+    ]
+    links_payload = [
+        {
+            "id": link.id,
+            "tree_id": str(link.tree_id),
+            "kind": link.kind,
+            "source_person_id": str(link.source_person_id),
+            "target_person_id": str(link.target_person_id),
+            "union_id": (
+                str(link.union_id) if link.union_id is not None else None
+            ),
+        }
+        for link in view.links
+    ]
+    payload: dict[str, Any] = {
+        "tree": {
+            "id": str(tree.id),
+            "name": tree.name,
+            "created_at": _iso_utc(tree.created_at),
+            "updated_at": _iso_utc(tree.updated_at),
+        },
+        "persons": persons_payload,
+        "unions": unions_payload,
+        "links": links_payload,
+    }
+    result: bytes = orjson.dumps(payload)
+    return result
 
 
 def share_link_to_schema(

@@ -72,14 +72,6 @@ class KinshipResult:
     path_link_ids: list[str]
 
 
-@dataclass(frozen=True, slots=True)
-class _Step:
-    from_id: UUID
-    to_id: UUID
-    direction: str  # "up" | "down" | "partner"
-    link_id: str
-
-
 def _truncate(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
@@ -150,19 +142,17 @@ def _cousin_word(gender: Gender) -> str:
     return "primo/a"
 
 
-def _step_relation_word(
-    step: _Step,
-    persons: Mapping[UUID, Person],
-) -> str:
-    if step.direction == "partner":
+def _step_relation_word(direction: str, from_person: Person) -> str:
+    if direction == "partner":
         return "pareja"
-    person = persons[step.from_id]
-    if step.direction == "down":
-        return _parent_word(person.gender)
-    return _child_word(person.gender)
+    if direction == "down":
+        return _parent_word(from_person.gender)
+    return _child_word(from_person.gender)
 
 
 def _relationship_label(directions: Sequence[str], person_b: Person) -> str:
+    if len(directions) > 4:
+        return f"familiar ({len(directions)} pasos)"
     pattern = tuple(directions)
     gender = person_b.gender
     if pattern == ("down",):
@@ -188,57 +178,63 @@ def _relationship_label(directions: Sequence[str], person_b: Person) -> str:
 
 def _build_adjacency(
     links: Sequence[KinshipRelation],
-) -> dict[UUID, list[tuple[UUID, KinshipLink]]]:
-    ordered = sorted(
-        links,
-        key=lambda link: (
-            link.link_id,
-            str(link.source_id),
-            str(link.target_id),
-            link.kind,
-        ),
-    )
-    adjacency: dict[UUID, list[tuple[UUID, KinshipLink]]] = {}
-    for link in ordered:
-        if link.kind not in (PARENT_CHILD_KIND, PARTNER_KIND):
+) -> dict[UUID, list[KinshipLink]]:
+    adjacency: dict[UUID, list[KinshipLink]] = {}
+    for link in links:
+        if (
+            link.kind not in (PARENT_CHILD_KIND, PARTNER_KIND)
+            or link.source_id == link.target_id
+        ):
             continue
-        if link.source_id == link.target_id:
-            continue
-        adjacency.setdefault(link.source_id, []).append((link.target_id, link))
-        adjacency.setdefault(link.target_id, []).append((link.source_id, link))
-    for neighbors in adjacency.values():
-        neighbors.sort(key=lambda item: (str(item[0]), item[1].link_id, item[1].kind))
+        adjacency.setdefault(link.source_id, []).append(link)
+        adjacency.setdefault(link.target_id, []).append(link)
+    for node, neighbors in adjacency.items():
+        neighbors.sort(
+            key=lambda link: (
+                str(
+                    link.target_id
+                    if link.source_id == node
+                    else link.source_id
+                )
+                + "\x00"
+                + link.link_id
+                + "\x00"
+                + link.kind
+            )
+        )
     return adjacency
 
 
 def _shortest_path(
     start: UUID,
     goal: UUID,
-    adjacency: Mapping[UUID, list[tuple[UUID, KinshipLink]]],
+    adjacency: Mapping[UUID, list[KinshipLink]],
 ) -> tuple[list[UUID], list[KinshipLink]]:
     if start == goal:
         return [start], []
     queue: deque[UUID] = deque([start])
-    visited: set[UUID] = {start}
-    parent_person: dict[UUID, UUID] = {}
+    parent_person: dict[UUID, UUID] = {start: start}
     parent_link: dict[UUID, KinshipLink] = {}
     while queue:
         current = queue.popleft()
-        for neighbor, link in adjacency.get(current, ()):
-            if neighbor in visited:
+        for link in adjacency.get(current, ()):
+            neighbor = (
+                link.target_id
+                if link.source_id == current
+                else link.source_id
+            )
+            if neighbor in parent_person:
                 continue
-            visited.add(neighbor)
             parent_person[neighbor] = current
             parent_link[neighbor] = link
             if neighbor == goal:
                 person_path = [goal]
-                link_path = [link]
-                node = current
+                link_path = []
+                node = goal
                 while node != start:
-                    person_path.append(node)
+                    person_path.append(parent_person[node])
                     link_path.append(parent_link[node])
                     node = parent_person[node]
-                person_path.append(start)
                 person_path.reverse()
                 link_path.reverse()
                 return person_path, link_path
@@ -302,30 +298,36 @@ def calculate_kinship(
         path_person_ids.reverse()
         path_links.reverse()
 
-    steps: list[_Step] = []
+    directions: list[str] = []
+    fragments: list[str] = []
+    fragments_length = 0
     for index, link in enumerate(path_links):
         from_id = path_person_ids[index]
         to_id = path_person_ids[index + 1]
-        steps.append(
-            _Step(
-                from_id=from_id,
-                to_id=to_id,
-                direction=_step_direction(link, from_id, to_id),
-                link_id=link.link_id,
-            )
+        direction = (
+            "partner"
+            if link.kind == PARTNER_KIND
+            else ("down" if link.source_id == from_id else "up")
         )
-
-    fragments = [
-        f"{persons[step.from_id].display_name} es "
-        f"{_step_relation_word(step, persons)} de "
-        f"{persons[step.to_id].display_name}"
-        for step in steps
-    ]
-    description = _truncate("; ".join(fragments), MAX_DESCRIPTION_LENGTH)
+        directions.append(direction)
+        if fragments_length <= MAX_DESCRIPTION_LENGTH:
+            from_person = persons[from_id]
+            to_person = persons[to_id]
+            fragment = (
+                f"{from_person.display_name} es "
+                f"{_step_relation_word(direction, from_person)} de "
+                f"{to_person.display_name}"
+            )
+            fragments.append(fragment)
+            fragments_length += len(fragment) + 2
+    description_text = "; ".join(fragments)
+    if len(fragments) < len(path_links) and (
+        len(description_text) <= MAX_DESCRIPTION_LENGTH
+    ):
+        description_text += "; "
+    description = _truncate(description_text, MAX_DESCRIPTION_LENGTH)
     relationship = _truncate(
-        _relationship_label(
-            [step.direction for step in steps], persons[person_b_id]
-        ),
+        _relationship_label(directions, persons[person_b_id]),
         MAX_RELATIONSHIP_LENGTH,
     )
     return KinshipResult(

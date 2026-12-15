@@ -86,7 +86,8 @@ class Settings(BaseSettings):
     metrics_enabled: bool = True
     otel_enabled: bool = False
     otel_endpoint: str = "http://localhost:4318"
-    rate_limit_per_minute: int = Field(default=600, ge=1)
+    # <= 0 disables rate limiting entirely.
+    rate_limit_per_minute: int = 600
     security_headers: bool = True
 
 

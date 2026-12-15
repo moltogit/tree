@@ -13,6 +13,21 @@ from tree_app.infrastructure.http.errors import unhandled_exception_handler
 CORRELATION_HEADER = "X-Correlation-ID"
 TREE_HEADER = "X-Tree-ID"
 
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob: http://localhost:9000; "
+    "connect-src 'self' http://localhost:9000; "
+    "font-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'none'"
+)
+STRICT_TRANSPORT_SECURITY = "max-age=31536000; includeSubDomains"
+PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()"
+CROSS_ORIGIN_RESOURCE_POLICY = "same-site"
+
 logger = structlog.get_logger(__name__)
 
 
@@ -51,11 +66,23 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    """Adds basic hardening headers to every response."""
+    """Adds hardening headers to every response."""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Referrer-Policy", "strict-origin-when-cross-origin"
+        )
+        response.headers.setdefault(
+            "Content-Security-Policy", CONTENT_SECURITY_POLICY
+        )
+        response.headers.setdefault(
+            "Strict-Transport-Security", STRICT_TRANSPORT_SECURITY
+        )
+        response.headers.setdefault("Permissions-Policy", PERMISSIONS_POLICY)
+        response.headers.setdefault(
+            "Cross-Origin-Resource-Policy", CROSS_ORIGIN_RESOURCE_POLICY
+        )
         return response
