@@ -24,6 +24,13 @@ from tree_app.domain.security import (
 )
 from tree_app.domain.security import ShareLink as ShareLink
 from tree_app.domain.security import ShareRole as ShareRole
+from tree_app.domain.sources import (
+    MediaObject as MediaObject,
+)
+from tree_app.domain.sources import MediaRole as MediaRole
+from tree_app.domain.sources import MediaStatus as MediaStatus
+from tree_app.domain.sources import SourceCitation as SourceCitation
+from tree_app.domain.sources import sanitize_filename as sanitize_filename
 from tree_app.domain.specifications.ancestry import (
     AncestryCycleSpecification as AncestryCycleSpecification,
 )
@@ -65,6 +72,9 @@ __all__ = [
     "FuzzyDateQualifier",
     "Gender",
     "LivingPersonRedactionPolicy",
+    "MediaObject",
+    "MediaRole",
+    "MediaStatus",
     "NotFoundError",
     "Person",
     "Point",
@@ -76,9 +86,11 @@ __all__ = [
     "ShareRole",
     "Snapshot",
     "SnapshotRestoreSpecification",
+    "SourceCitation",
     "Tree",
     "TreeMismatchError",
     "TreeSnapshotPayload",
     "Union",
     "ValidationError",
+    "sanitize_filename",
 ]

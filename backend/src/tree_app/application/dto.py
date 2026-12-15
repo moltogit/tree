@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from tree_app.domain.entities.person import Person
 from tree_app.domain.entities.tree import Tree
 from tree_app.domain.entities.union import Union
 from tree_app.domain.security import ShareLink
+from tree_app.domain.sources import MediaObject, SourceCitation
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,3 +100,29 @@ class RestoreSnapshotResult:
     snapshot_id: UUID
     restored_at: datetime
     backup_snapshot_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class MediaUploadTicketResult:
+    """Presigned upload ticket returned to the browser."""
+
+    media_id: UUID
+    upload_url: str
+    method: Literal["PUT"]
+    headers: dict[str, str]
+    expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class MediaContentResult:
+    """Downloaded media bytes together with their persisted metadata."""
+
+    media: MediaObject
+    content: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class SourceCitationResult:
+    """Wrapper kept for callers that prefer explicit result DTOs."""
+
+    source: SourceCitation

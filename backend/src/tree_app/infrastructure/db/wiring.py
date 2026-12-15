@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from tree_app.application.ports.storage import MediaStoragePort
 from tree_app.application.services.graph_service import TreeService
 from tree_app.infrastructure.config import Settings
 from tree_app.infrastructure.db.session import (
@@ -15,6 +16,9 @@ from tree_app.infrastructure.db.session import (
 )
 from tree_app.infrastructure.db.snapshots.service import SnapshotService
 from tree_app.infrastructure.db.uow import SqlAlchemyUnitOfWorkFactory
+from tree_app.infrastructure.storage.s3 import build_media_storage
+from tree_app.infrastructure.storage.service import MediaService
+from tree_app.infrastructure.storage.sources import SourceService
 
 if TYPE_CHECKING:
     from tree_app.infrastructure.auth.service import ShareService
@@ -29,6 +33,9 @@ class DatabaseResources:
     tree_service: TreeService
     share_service: ShareService
     snapshot_service: SnapshotService
+    storage: MediaStoragePort
+    media_service: MediaService
+    source_service: SourceService
 
     async def dispose(self) -> None:
         await self.engine.dispose()
@@ -50,10 +57,18 @@ def build_database_resources(settings: Settings) -> DatabaseResources:
     tree_service = TreeService(uow_factory)
     share_service = ShareService(session_factory, tree_service, settings)
     snapshot_service = SnapshotService(session_factory, tree_service)
+    storage = build_media_storage(settings)
+    media_service = MediaService(
+        session_factory, storage, tree_service, settings
+    )
+    source_service = SourceService(session_factory, tree_service, settings)
     return DatabaseResources(
         engine=engine,
         session_factory=session_factory,
         tree_service=tree_service,
         share_service=share_service,
         snapshot_service=snapshot_service,
+        storage=storage,
+        media_service=media_service,
+        source_service=source_service,
     )

@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse, Response
 
+from tree_app.application.ports.storage import StorageUnavailableError
 from tree_app.domain.errors import (
     AncestryCycleError,
     ChronologicalInconsistencyError,
@@ -183,6 +184,18 @@ async def domain_exception_handler(request: Request, exc: Exception) -> Response
     )
 
 
+async def storage_unavailable_handler(request: Request, exc: Exception) -> Response:
+    if not isinstance(exc, StorageUnavailableError):
+        return await unhandled_exception_handler(request, exc)
+    return problem_response(
+        status_code=503,
+        title="Service Unavailable",
+        detail=str(exc) or "Object storage is unavailable",
+        instance=request.url.path,
+        code="storage_unavailable",
+    )
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> Response:
     logger.exception("unhandled_exception", path=request.url.path)
     return problem_response(
@@ -213,6 +226,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(ApiProblem, api_problem_handler)
+    app.add_exception_handler(StorageUnavailableError, storage_unavailable_handler)
     for error_type in _DOMAIN_ERROR_TYPES:
         app.add_exception_handler(error_type, domain_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

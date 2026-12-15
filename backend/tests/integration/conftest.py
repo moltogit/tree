@@ -49,9 +49,9 @@ async def db(database_url: str) -> AsyncIterator[DatabaseResources]:
     async with resources.engine.begin() as connection:
         await connection.execute(
             text(
-                "TRUNCATE TABLE snapshots, share_links, undo_entries, "
-                "union_children, union_partners, unions, persons, trees "
-                "RESTART IDENTITY CASCADE"
+                "TRUNCATE TABLE source_citations, media_objects, snapshots, "
+                "share_links, undo_entries, union_children, union_partners, "
+                "unions, persons, trees RESTART IDENTITY CASCADE"
             )
         )
     try:
