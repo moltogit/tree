@@ -1,5 +1,7 @@
 """RFC 7807/9457 problem details error handling."""
 
+from __future__ import annotations
+
 from http import HTTPStatus
 from typing import Any
 
@@ -9,6 +11,16 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse, Response
 
+from tree_app.domain.errors import (
+    AncestryCycleError,
+    ChronologicalInconsistencyError,
+    ConflictError,
+    DomainError,
+    NotFoundError,
+    SelfRelationshipError,
+    TreeMismatchError,
+    ValidationError,
+)
 from tree_app.infrastructure.http.schemas import ProblemDetails
 
 PROBLEM_CONTENT_TYPE = "application/problem+json"
@@ -28,6 +40,7 @@ class ApiProblem(Exception):
         detail: str | None = None,
         problem_type: str = DEFAULT_PROBLEM_TYPE,
         instance: str | None = None,
+        code: str | None = None,
         errors: list[dict[str, Any]] | None = None,
         headers: dict[str, str] | None = None,
     ) -> None:
@@ -37,6 +50,7 @@ class ApiProblem(Exception):
         self.detail = detail
         self.problem_type = problem_type
         self.instance = instance
+        self.code = code
         self.errors = errors
         self.headers = headers
 
@@ -47,6 +61,7 @@ def problem_response(
     title: str,
     detail: str | None = None,
     instance: str | None = None,
+    code: str | None = None,
     errors: list[dict[str, Any]] | None = None,
     problem_type: str = DEFAULT_PROBLEM_TYPE,
     headers: dict[str, str] | None = None,
@@ -58,6 +73,7 @@ def problem_response(
         status=status_code,
         detail=detail,
         instance=instance,
+        code=code,
         errors=errors,
     )
     return JSONResponse(
@@ -120,9 +136,41 @@ async def api_problem_handler(request: Request, exc: Exception) -> Response:
         title=exc.title,
         detail=exc.detail,
         instance=exc.instance or request.url.path,
+        code=exc.code,
         errors=exc.errors,
         problem_type=exc.problem_type,
         headers=exc.headers,
+    )
+
+
+def _domain_problem(exc: DomainError) -> tuple[int, str, str]:
+    if isinstance(exc, NotFoundError):
+        return 404, "Not Found", exc.code
+    if isinstance(exc, AncestryCycleError):
+        return 409, "Conflict", "ancestry_cycle"
+    if isinstance(exc, SelfRelationshipError):
+        return 422, "Unprocessable Entity", exc.code
+    if isinstance(exc, ChronologicalInconsistencyError):
+        return 422, "Unprocessable Entity", exc.code
+    if isinstance(exc, ConflictError):
+        return 409, "Conflict", exc.code
+    if isinstance(exc, TreeMismatchError):
+        return 409, "Conflict", exc.code
+    if isinstance(exc, ValidationError):
+        return 422, "Unprocessable Entity", exc.code
+    return 422, "Unprocessable Entity", exc.code
+
+
+async def domain_exception_handler(request: Request, exc: Exception) -> Response:
+    if not isinstance(exc, DomainError):
+        return await unhandled_exception_handler(request, exc)
+    status_code, title, code = _domain_problem(exc)
+    return problem_response(
+        status_code=status_code,
+        title=title,
+        detail=exc.message,
+        instance=request.url.path,
+        code=code,
     )
 
 
@@ -136,9 +184,23 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> Respo
     )
 
 
+_DOMAIN_ERROR_TYPES: tuple[type[Exception], ...] = (
+    DomainError,
+    NotFoundError,
+    ValidationError,
+    AncestryCycleError,
+    SelfRelationshipError,
+    ChronologicalInconsistencyError,
+    ConflictError,
+    TreeMismatchError,
+)
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Register all RFC 7807/9457 handlers on the FastAPI app."""
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(ApiProblem, api_problem_handler)
+    for error_type in _DOMAIN_ERROR_TYPES:
+        app.add_exception_handler(error_type, domain_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

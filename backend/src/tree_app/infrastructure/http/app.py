@@ -1,11 +1,21 @@
 """FastAPI application factory."""
 
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from tree_app import __version__
+from tree_app.application.services.graph_service import TreeService
 from tree_app.application.services.readiness import ReadinessService
 from tree_app.infrastructure.config import Settings, get_settings
+from tree_app.infrastructure.db.wiring import (
+    DatabaseResources,
+    build_database_resources,
+)
 from tree_app.infrastructure.http.errors import register_exception_handlers
 from tree_app.infrastructure.http.middleware import (
     CORRELATION_HEADER,
@@ -13,6 +23,10 @@ from tree_app.infrastructure.http.middleware import (
     SecurityHeadersMiddleware,
 )
 from tree_app.infrastructure.http.routes.health import router as health_router
+from tree_app.infrastructure.http.routes.links import router as links_router
+from tree_app.infrastructure.http.routes.persons import router as persons_router
+from tree_app.infrastructure.http.routes.trees import router as trees_router
+from tree_app.infrastructure.http.routes.undo import router as undo_router
 from tree_app.infrastructure.logging import configure_logging
 from tree_app.infrastructure.readiness import build_readiness_service
 
@@ -26,9 +40,21 @@ def _normalize_prefix(prefix: str) -> str:
     return cleaned.rstrip("/")
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Application lifespan: dispose lazily-created DB resources on shutdown."""
+    try:
+        yield
+    finally:
+        resources: DatabaseResources | None = app.state.database_resources
+        if resources is not None:
+            await resources.dispose()
+
+
 def create_app(
     settings: Settings | None = None,
     readiness_service: ReadinessService | None = None,
+    tree_service: TreeService | None = None,
 ) -> FastAPI:
     """Create and wire the Tree FastAPI application without connecting to dependencies."""
     resolved_settings = settings if settings is not None else get_settings()
@@ -41,6 +67,7 @@ def create_app(
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
+        lifespan=lifespan,
     )
     app.state.settings = resolved_settings
     app.state.readiness_service = (
@@ -48,6 +75,14 @@ def create_app(
         if readiness_service is not None
         else build_readiness_service(resolved_settings)
     )
+
+    resources: DatabaseResources | None = None
+    resolved_tree_service: TreeService | None = tree_service
+    if resolved_tree_service is None and resolved_settings.database_url.strip():
+        resources = build_database_resources(resolved_settings)
+        resolved_tree_service = resources.tree_service
+    app.state.database_resources = resources
+    app.state.tree_service = resolved_tree_service
 
     app.add_middleware(
         CORSMiddleware,
@@ -62,5 +97,10 @@ def create_app(
     app.add_middleware(CorrelationIdMiddleware)
 
     register_exception_handlers(app)
-    app.include_router(health_router, prefix=_normalize_prefix(resolved_settings.api_prefix))
+    prefix = _normalize_prefix(resolved_settings.api_prefix)
+    app.include_router(health_router, prefix=prefix)
+    app.include_router(trees_router, prefix=prefix)
+    app.include_router(persons_router, prefix=prefix)
+    app.include_router(links_router, prefix=prefix)
+    app.include_router(undo_router, prefix=prefix)
     return app

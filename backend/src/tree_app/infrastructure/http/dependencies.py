@@ -1,0 +1,20 @@
+"""FastAPI dependencies for graph routes."""
+
+from __future__ import annotations
+
+from fastapi import Request
+
+from tree_app.application.services.graph_service import TreeService
+from tree_app.infrastructure.config import Settings
+
+
+def get_tree_service(request: Request) -> TreeService:
+    """Resolve the application TreeService from application state."""
+    service: TreeService = request.app.state.tree_service
+    return service
+
+
+def get_settings(request: Request) -> Settings:
+    """Resolve settings from application state."""
+    settings: Settings = request.app.state.settings
+    return settings
