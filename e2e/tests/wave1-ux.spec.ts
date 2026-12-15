@@ -135,7 +135,6 @@ test.describe.serial('Wave 1 UX-first canvas', () => {
   }) => {
     await page.goto('/');
     await waitForCanvas(page);
-    await fitView(page);
 
     // Root card is focused immediately with the inline placeholder; no setup wizard/modal.
     const rootInput = page.getByPlaceholder('Empezá acá — escribí un nombre');
@@ -165,8 +164,7 @@ test.describe.serial('Wave 1 UX-first canvas', () => {
     await startNewRelativeByShortcut(page, 'Enter', 'Carla');
 
     // Drag from the bottom handle of Ana to empty canvas creates a child inline.
-    await page.keyboard.press('f');
-    await page.waitForTimeout(400);
+    await fitView(page);
     await selectPerson(page, 'Ana');
     const bottomHandle = page.locator(
       '[data-person-name="Ana"] [data-testid^="handle-bottom-"]',
