@@ -16,7 +16,7 @@ PNPM ?= pnpm
 
 .DEFAULT_GOAL := help
 
-.PHONY: help up down logs ps \
+.PHONY: help up init-bucket down logs ps \
 	backend-install backend-lint backend-test backend-dev backend-format \
 	frontend-install frontend-build frontend-test frontend-dev \
 	e2e-install e2e-test codegen verify-scope verify test
@@ -33,8 +33,12 @@ help: ## Muestra esta ayuda
 
 # --- Docker Compose ---------------------------------------------------------
 
-up: ## Levanta el stack completo (build + wait healthy)
+up: ## Levanta el stack (build + wait healthy) y crea el bucket S3
 	$(COMPOSE) up -d --wait --build
+	$(COMPOSE) --profile init run --rm minio-init
+
+init-bucket: ## Crea el bucket S3 `tree-media` (one-off, profile init)
+	$(COMPOSE) --profile init run --rm minio-init
 
 down: ## Detiene y elimina contenedores/red del stack
 	$(COMPOSE) down

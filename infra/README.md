@@ -10,7 +10,7 @@ verificación de scope por hito.
 | `postgres`   | `pgvector/pgvector:pg16`                | `5432 → 5432`             | `pg_isready -U tree -d tree`                  |
 | `redis`      | `redis:7-alpine`                        | `6379 → 6379`             | `redis-cli ping`                              |
 | `minio`      | `pgsty/silo:latest` (Silo, drop-in de MinIO) | `9000 → 9000`, `9001 → 9001` | `GET /minio/health/live`               |
-| `minio-init` | `pgsty/silo:latest` (one-shot, trae `mc`) | —                        | Crea el bucket `tree-media` y termina (`restart: "no"`) |
+| `minio-init` | `pgsty/silo:latest` (one-off, profile `init`, trae `mc`) | —       | Crea el bucket `tree-media` y termina (`make init-bucket`) |
 | `api`        | `infra/docker/backend.Dockerfile`       | `8000 → 8000`             | `GET /api/v1/health` (python urllib)          |
 | `web`        | `infra/docker/frontend.Dockerfile`      | `5173 → 80`               | `GET /` (wget)                                |
 
@@ -31,6 +31,12 @@ verificación de scope por hito.
 > Las URLs internas del servicio `api` (`postgres`, `redis`, `minio`) están fijadas
 > en `docker-compose.yml` para no heredar `localhost` si existe un `.env` local.
 
+`minio-init` es un contenedor one-off bajo el profile `init`: no se inicia con
+`docker compose up` porque `--wait` considera fallo que un servicio salga, aunque
+termine con código 0. `make up` ejecuta el stack y luego crea el bucket; con
+`docker compose up -d --wait --build` directo, crear el bucket después con
+`make init-bucket` (equivale a `docker compose --profile init run --rm minio-init`).
+
 ## Archivos
 
 - `docker/backend.Dockerfile` — multi-stage `python:3.12-slim` + `uv`, usuario
@@ -47,7 +53,8 @@ verificación de scope por hito.
 
 ```bash
 cp .env.example .env
-make up            # docker compose up -d --wait --build
+make up            # docker compose up -d --wait --build + crea bucket S3
+make init-bucket   # crea el bucket S3 (profile init, one-off)
 make logs
 make down
 

@@ -68,6 +68,10 @@ services:
       - tree_net
 
   minio-init:
+    # One-off bajo profile `init`: `docker compose up --wait` falla si un
+    # servicio sale (incluso con exit 0). Ejecutar con `make init-bucket` o
+    # `docker compose --profile init run --rm minio-init`.
+    profiles: ["init"]
     # Reutiliza la imagen de Silo, que incluye el cliente `mc`.
     image: pgsty/silo:latest
     restart: "no"
