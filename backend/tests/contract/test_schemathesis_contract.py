@@ -56,6 +56,23 @@ def _find_operation(schema: Any, operation_id: str) -> Any:
     raise AssertionError(f"Operation {operation_id} not found in contract")
 
 
+def _quick_create_case_is_semantically_valid(case: Any) -> bool:
+    """Filter contract-positive draws the frozen schema cannot express.
+
+    ``QuickCreatePersonRequest`` requires ``relation_kind`` whenever
+    ``relative_to_person_id`` is present, but OpenAPI has no cross-field
+    conditional for it. The backend validation stays strict; the generator only
+    skips those semantically impossible draws.
+    """
+    body = getattr(case, "body", None)
+    if not isinstance(body, dict):
+        return True
+    return not (
+        body.get("relative_to_person_id") is not None
+        and body.get("relation_kind") is None
+    )
+
+
 @pytest.mark.parametrize("operation_id", OPERATION_IDS)
 @hypothesis_settings(
     max_examples=3,
@@ -71,18 +88,12 @@ def test_schemathesis_positive_cases_match_contract(
     app: FastAPI,
     contract_doc: dict[str, Any],
 ) -> None:
-    implemented_ids = {
-        operation.get("operationId")
-        for path_item in app.openapi()["paths"].values()
-        for method, operation in path_item.items()
-        if method not in {"parameters", "servers"}
-    }
-    if operation_id not in implemented_ids:
-        pytest.skip(f"Operation {operation_id} not implemented yet in this milestone")
     schema = schemathesis.openapi.from_dict(contract_doc)
     schema.app = app
     operation = _find_operation(schema, operation_id)
     strategy = operation.as_strategy(generation_mode=GenerationMode.POSITIVE)
+    if operation_id == "quickCreatePerson":
+        strategy = strategy.filter(_quick_create_case_is_semantically_valid)
     case = data.draw(strategy, label=f"{operation_id} positive case")
     if operation_id == "queryAi":
         # The frozen contract declares the SSE body as a bare string, while
@@ -120,5 +131,5 @@ def test_schemathesis_contract_operation_inventory(app: FastAPI) -> None:
         if method not in {"parameters", "servers"}
     }
     assert operation_ids == set(OPERATION_IDS)
-    assert implemented_ids <= set(OPERATION_IDS)
+    assert implemented_ids == set(OPERATION_IDS)
     assert len(operation_ids) == len(OPERATION_IDS)

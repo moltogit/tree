@@ -12,6 +12,7 @@ from tree_app.application.dto import (
     DeleteLinkResult,
     DeletePersonResult,
     LinkView,
+    MergeOutcome,
     QuickCreateResult,
     SubgraphView,
     UndoResult,
@@ -43,6 +44,7 @@ from tree_app.domain.errors import (
     TreeMismatchError,
     ValidationError,
 )
+from tree_app.domain.resolution.merge import plan_person_merge
 from tree_app.domain.specifications.ancestry import AncestryCycleSpecification
 from tree_app.domain.specifications.chronology import ChronologicalCoherenceSpecification
 from tree_app.domain.value_objects.fuzzy_date import FuzzyDate
@@ -639,6 +641,90 @@ class TreeService:
                 deleted_person_id=person.id, undo_token=str(token)
             )
 
+    async def merge_persons(
+        self,
+        tree_id: UUID,
+        primary_person_id: UUID,
+        secondary_person_id: UUID,
+    ) -> MergeOutcome:
+        """Atomically merge ``secondary`` into ``primary`` and soft-delete it.
+
+        The whole graph rewrite, outbox event and undo entry share one unit of
+        work. Callers are responsible for creating a pre-merge snapshot.
+        """
+        async with self._uow_factory() as uow:
+            await self._require_tree(uow, tree_id)
+            if primary_person_id == secondary_person_id:
+                raise ValidationError(
+                    "Cannot merge a person with themselves", code="same_person"
+                )
+            primary = await uow.persons.get(primary_person_id)
+            if primary is None:
+                raise NotFoundError(
+                    "Primary person not found", code="person_not_found"
+                )
+            secondary = await uow.persons.get(secondary_person_id)
+            if secondary is None:
+                raise NotFoundError(
+                    "Secondary person not found", code="person_not_found"
+                )
+            if primary.tree_id != tree_id or secondary.tree_id != tree_id:
+                raise TreeMismatchError("Persons must belong to the same tree")
+
+            now = _now()
+            unions = await uow.unions.list_by_tree(tree_id)
+            plan = plan_person_merge(primary, secondary, unions, now=now)
+
+            await uow.persons.save(plan.primary)
+            planned_by_id = {union.id: union for union in plan.unions}
+            for union in unions:
+                planned = planned_by_id.get(union.id)
+                if planned is None:
+                    await uow.unions.delete(union.id)
+                else:
+                    await uow.unions.save(planned)
+            await uow.persons.soft_delete(secondary.id, now)
+
+            await _emit_event(
+                uow,
+                tree_id,
+                GraphEventType.PERSONS_MERGED,
+                {
+                    "primary_person_id": str(primary.id),
+                    "secondary_person_id": str(secondary.id),
+                    "person_ids": [str(primary.id), str(secondary.id)],
+                },
+                now,
+            )
+            token = uuid4()
+            await uow.undo.add(
+                UndoRecord(
+                    token=token,
+                    tree_id=tree_id,
+                    action="merge_persons",
+                    payload={
+                        "tree_id": str(tree_id),
+                        "primary_before": person_to_payload(primary),
+                        "secondary_before": {
+                            **person_to_payload(secondary),
+                            "is_deleted": False,
+                            "deleted_at": None,
+                        },
+                        "prior_unions": [
+                            union_to_payload(union) for union in unions
+                        ],
+                    },
+                    created_at=now,
+                )
+            )
+            await uow.commit()
+        return MergeOutcome(
+            primary_person=plan.primary,
+            secondary_person_id=secondary.id,
+            undo_token=str(token),
+            moved_links=plan.moved_links,
+        )
+
     async def create_link(
         self,
         tree_id: UUID,
@@ -863,7 +949,9 @@ class TreeService:
         affected union members); ``update_person`` -> ``person.updated``;
         ``delete_person`` -> ``person.created`` (restored person plus affected
         members); ``create_link`` -> ``link.deleted``; ``delete_link`` ->
-        ``link.created`` (all affected union members in ``person_ids``).
+        ``link.created``; ``merge_persons`` -> ``person.updated`` for the
+        primary plus ``person.created`` for the restored secondary (both list
+        all affected union members in ``person_ids``).
         """
         try:
             token = UUID(undo_token)
@@ -936,6 +1024,50 @@ class TreeService:
                     GraphEventType.PERSON_CREATED,
                     {
                         "person_id": str(previous_person.id),
+                        "person_ids": _uuid_strings(affected_ids),
+                    },
+                    now,
+                )
+            elif entry.action == "merge_persons":
+                primary_before = person_from_payload(payload.get("primary_before"))
+                secondary_before = person_from_payload(
+                    payload.get("secondary_before")
+                )
+                prior = _consume_payload_unions(payload)
+                current = await uow.unions.list_by_tree(tree_id)
+                affected_ids = {primary_before.id, secondary_before.id}
+                for union in current:
+                    affected_ids.update(union.partners)
+                    affected_ids.update(union.children)
+                for union in prior:
+                    affected_ids.update(union.partners)
+                    affected_ids.update(union.children)
+                prior_ids = {union.id for union in prior}
+                for union in current:
+                    if union.id not in prior_ids:
+                        await uow.unions.delete(union.id)
+                for union in prior:
+                    await uow.unions.save(union)
+                await uow.persons.restore(primary_before)
+                await uow.persons.restore(secondary_before)
+                # Reindex the merged primary and every affected relative, then
+                # recreate the secondary's RAG document.
+                await _emit_event(
+                    uow,
+                    tree_id,
+                    GraphEventType.PERSON_UPDATED,
+                    {
+                        "person_id": str(primary_before.id),
+                        "person_ids": _uuid_strings(affected_ids),
+                    },
+                    now,
+                )
+                await _emit_event(
+                    uow,
+                    tree_id,
+                    GraphEventType.PERSON_CREATED,
+                    {
+                        "person_id": str(secondary_before.id),
                         "person_ids": _uuid_strings(affected_ids),
                     },
                     now,

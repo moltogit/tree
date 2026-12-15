@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -36,6 +36,35 @@ def _parse_metadata(value: object) -> dict[str, object]:
     if isinstance(value, dict):
         return {str(key): item for key, item in value.items()}
     return {}
+
+
+def _parse_embedding(value: object) -> list[float] | None:
+    """Decode pgvector values returned as text, list or numpy array."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        text_value = value.strip()
+        if not text_value:
+            return None
+        try:
+            decoded = json.loads(text_value)
+        except ValueError:
+            # Pgvector ``[1,2,3]`` is valid JSON, but tolerate spaces fallbacks.
+            trimmed = text_value.strip("[]")
+            if not trimmed:
+                return None
+            try:
+                return [float(part) for part in trimmed.split(",")]
+            except ValueError:
+                return None
+        if isinstance(decoded, list):
+            return [float(part) for part in decoded]
+        return None
+    if isinstance(value, (list, tuple)):
+        return [float(part) for part in value]
+    if isinstance(value, Iterable):
+        return [float(part) for part in value]
+    return None
 
 
 class PgVectorStore:
@@ -257,3 +286,27 @@ class PgVectorStore:
         async with self._session_factory() as session:
             value = await session.scalar(statement, {"tree_id": tree_id})
         return int(value or 0)
+
+    async def list_document_embeddings(
+        self, tree_id: UUID, doc_type: str = "person_context"
+    ) -> dict[UUID, list[float]]:
+        """Load every indexed person embedding for a tree in one query."""
+        statement = text(
+            """
+            SELECT person_id, embedding
+            FROM rag_documents
+            WHERE tree_id = :tree_id
+              AND doc_type = :doc_type
+            """
+        )
+        async with self._session_factory() as session:
+            result = await session.execute(
+                statement, {"tree_id": tree_id, "doc_type": doc_type}
+            )
+            rows = result.mappings().all()
+        embeddings: dict[UUID, list[float]] = {}
+        for row in rows:
+            parsed = _parse_embedding(row["embedding"])
+            if parsed is not None:
+                embeddings[_as_uuid(row["person_id"])] = parsed
+        return embeddings

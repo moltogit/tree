@@ -83,6 +83,40 @@ class UndoResult:
 
 
 @dataclass(frozen=True, slots=True)
+class MergeCandidateResult:
+    """One explainable duplicate candidate for the resolution UI."""
+
+    candidate_id: str
+    score: float
+    reasons: list[str]
+    confidence: str
+    person_a: Person
+    person_b: Person
+
+
+@dataclass(frozen=True, slots=True)
+class MergeOutcome:
+    """Atomic merge outcome returned by ``TreeService`` (before snapshots)."""
+
+    primary_person: Person
+    secondary_person_id: UUID
+    undo_token: str
+    moved_links: int
+
+
+@dataclass(frozen=True, slots=True)
+class MergePersonsResult:
+    """Full merge result exposed by the resolution service and HTTP."""
+
+    primary_person: Person
+    secondary_person_id: UUID
+    snapshot_id: UUID | None
+    undo_token: str | None
+    moved_links: int
+    dry_run: bool
+
+
+@dataclass(frozen=True, slots=True)
 class SharedTreeResult:
     """A shared tree view with privacy policy metadata."""
 

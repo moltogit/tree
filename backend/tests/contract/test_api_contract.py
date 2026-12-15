@@ -112,9 +112,8 @@ async def test_openapi_paths_methods_and_operation_ids_match_contract(
                 continue
             actual_ops[(stripped, method.lower())] = operation["operationId"]
 
-    for key, operation_id in actual_ops.items():
-        assert expected_ops.get(key) == operation_id, f"Mismatch for {key}"
-    assert len(actual_ops) >= 14
+    assert actual_ops == expected_ops
+    assert len(actual_ops) == len(expected_ops)
     # Contract has no auth requirement.
     assert "securitySchemes" not in generated.get("components", {})
     assert generated.get("security") is None
@@ -549,6 +548,7 @@ async def test_undo_endpoint_and_action_enum(app: FastAPI, fake_service: FakeTre
         "delete_person",
         "create_link",
         "delete_link",
+        "merge_persons",
     ):
         fake_service.default_undo_action = action
         response = await post(app, f"/api/v1/trees/{tree_id}/undo/token-{action}")
@@ -796,6 +796,7 @@ async def test_wiring_default_resources_are_lazy_and_disposed() -> None:
     assert app.state.tree_service is resources.tree_service
     assert resources.gedcom_service is not None
     assert app.state.gedcom_service is resources.gedcom_service
+    assert app.state.resolution_service is resources.resolution_service
 
     disposed = False
 
