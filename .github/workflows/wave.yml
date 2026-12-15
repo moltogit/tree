@@ -1,0 +1,231 @@
+name: Wave verification
+
+on:
+  push:
+    branches:
+      - "wave/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wave-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    name: Backend checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: tree
+          POSTGRES_PASSWORD: tree
+          POSTGRES_DB: tree
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tree -d tree"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TREE_DATABASE_URL: postgresql+asyncpg://tree:tree@localhost:5432/tree
+      TREE_REDIS_URL: redis://localhost:6379/0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require backend component
+        run: |
+          if [ ! -f backend/pyproject.toml ]; then
+            echo "::error::Missing backend/pyproject.toml. Wave verification requires all components."
+            exit 1
+          fi
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync --all-extras --frozen
+
+      - name: Ruff lint
+        working-directory: backend
+        run: uv run ruff check .
+
+      - name: Mypy strict
+        working-directory: backend
+        run: uv run mypy --strict src
+
+      - name: Import architecture boundaries
+        working-directory: backend
+        run: uv run lint-imports
+
+      - name: Pytest
+        working-directory: backend
+        run: uv run pytest
+
+  frontend:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require frontend component
+        run: |
+          if [ ! -f frontend/package.json ]; then
+            echo "::error::Missing frontend/package.json. Wave verification requires all components."
+            exit 1
+          fi
+
+      - name: Resolve pnpm version source
+        id: pnpm
+        working-directory: frontend
+        run: |
+          if node -e "const p=require('./package.json'); process.exit(p.packageManager ? 0 : 1)"; then
+            echo "use_package_manager=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "use_package_manager=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup pnpm (from packageManager)
+        if: steps.pnpm.outputs.use_package_manager == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+          run_install: false
+
+      - name: Setup pnpm (fallback)
+        if: steps.pnpm.outputs.use_package_manager != 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        working-directory: frontend
+        run: pnpm lint
+
+      - name: Typecheck
+        working-directory: frontend
+        run: pnpm typecheck
+
+      - name: Test
+        working-directory: frontend
+        run: pnpm test
+
+      - name: Build
+        working-directory: frontend
+        run: pnpm build
+
+  e2e-stack:
+    name: E2E smoke (full stack)
+    runs-on: ubuntu-latest
+    needs:
+      - backend
+      - frontend
+    env:
+      E2E_BASE_URL: http://localhost:5173
+      E2E_API_URL: http://localhost:8000/api/v1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require all stack components
+        run: |
+          missing=0
+          for f in docker-compose.yml backend/pyproject.toml frontend/package.json e2e/package.json; do
+            if [ ! -f "$f" ]; then
+              echo "::error::Missing $f. Wave verification requires the complete stack."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Prepare .env for Compose
+        run: |
+          if [ -f .env.example ] && [ ! -f .env ]; then
+            cp .env.example .env
+          fi
+
+      - name: Start stack with Docker Compose
+        run: docker compose up -d --wait --build
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: e2e/package.json
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: e2e/pnpm-lock.yaml
+
+      - name: Install E2E dependencies
+        working-directory: e2e
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        working-directory: e2e
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright smoke tests
+        working-directory: e2e
+        run: pnpm test
+
+      - name: Dump Docker Compose logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave-playwright-report
+          path: e2e/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Stop stack
+        if: always()
+        run: |
+          if [ -f docker-compose.yml ]; then
+            docker compose down -v || true
+          fi
