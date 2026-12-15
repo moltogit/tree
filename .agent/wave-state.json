@@ -78,38 +78,38 @@
     {
       "id": 2,
       "branch": "wave/2-collab-gedcom",
-      "status": "in_progress",
+      "status": "completed",
       "contract_frozen": true,
       "milestones": [
         {
           "id": "W2-M1",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 12
         },
         {
           "id": "W2-M2",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 13
         },
         {
           "id": "W2-M3",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 14
         },
         {
           "id": "W2-M4",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 15
         },
         {
           "id": "W2-M5",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 11
         }
       ]
     },
