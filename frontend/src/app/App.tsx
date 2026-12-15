@@ -5,7 +5,7 @@ import { AiChatButton, AiChatDrawer } from '@/features/ai-chat';
 import { OriginsView, TimelineView } from '@/features/analytics';
 import { ApiHealthIndicator, CanvasPage } from '@/features/canvas';
 import { DedupBadge } from '@/features/dedup';
-import { GedcomDropzone, GedcomImportButton } from '@/features/gedcom';
+import { GedcomDropzone, GedcomExportButton, GedcomImportButton } from '@/features/gedcom';
 import { HistoryDrawer } from '@/features/history';
 import { CommandPalette, InspectorDrawer } from '@/features/inspector';
 import { MediaSync } from '@/features/media';
@@ -112,6 +112,7 @@ export function App() {
                     onToggle={() => setAiChatOpen((value) => !value)}
                   />
                   <GedcomImportButton />
+                  <GedcomExportButton />
                   <ShareButton />
                   <HistoryDrawer />
                 </>

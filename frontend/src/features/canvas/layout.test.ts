@@ -103,3 +103,92 @@ describe('automatic layout modes', () => {
     expect(await computeLayout([], [], 'vertical')).toEqual({});
   });
 });
+
+describe('broad hierarchical layout', () => {
+  it('separates generations, aligns couples and centers children under parents', async () => {
+    const result = await computeLayout(persons, links, 'hierarchical');
+    const mother = result['p1']!;
+    const father = result['p2']!;
+    const daughter = result['p3']!;
+    const grandson = result['p4']!;
+
+    // Couple members share the same generation row and sit side by side.
+    expect(mother.y).toBe(father.y);
+    expect(Math.abs(mother.x - father.x)).toBeGreaterThanOrEqual(PERSON_NODE_WIDTH);
+
+    // Generations are strictly separated with generous vertical spacing.
+    expect(daughter.y - mother.y).toBeGreaterThan(PERSON_NODE_HEIGHT + 150);
+    expect(grandson.y - daughter.y).toBeGreaterThan(PERSON_NODE_HEIGHT + 150);
+
+    // Child is centered below the couple midpoint; grandchild below the child.
+    const parentCenter = (mother.x + father.x + PERSON_NODE_WIDTH) / 2;
+    expect(Math.abs(daughter.x + PERSON_NODE_WIDTH / 2 - parentCenter)).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(grandson.x + PERSON_NODE_WIDTH / 2 - (daughter.x + PERSON_NODE_WIDTH / 2)),
+    ).toBeLessThanOrEqual(1);
+
+    const entries = Object.values(result);
+    for (let i = 0; i < entries.length; i += 1) {
+      for (let j = i + 1; j < entries.length; j += 1) {
+        const a = entries[i];
+        const b = entries[j];
+        if (!a || !b) continue;
+        expect(
+          Math.abs(a.x - b.x) < PERSON_NODE_WIDTH && Math.abs(a.y - b.y) < PERSON_NODE_HEIGHT,
+        ).toBe(false);
+      }
+    }
+  });
+
+  it('keeps siblings in the same family block without overlaps', async () => {
+    const bigPersons = [
+      makePerson('gp1', 'Abuelo'),
+      makePerson('gp2', 'Abuela'),
+      makePerson('dad', 'Padre'),
+      makePerson('kid1', 'Hijo 1'),
+      makePerson('kid2', 'Hija 2'),
+    ];
+    const bigLinks: Link[] = [
+      {
+        id: 'gp',
+        tree_id: 'tree-1',
+        kind: 'partner',
+        source_person_id: 'gp1',
+        target_person_id: 'gp2',
+        union_id: 'u1',
+      },
+      {
+        id: 'dad',
+        tree_id: 'tree-1',
+        kind: 'parent_child',
+        source_person_id: 'gp1',
+        target_person_id: 'dad',
+        union_id: 'u1',
+      },
+      {
+        id: 'kid1',
+        tree_id: 'tree-1',
+        kind: 'parent_child',
+        source_person_id: 'dad',
+        target_person_id: 'kid1',
+        union_id: null,
+      },
+      {
+        id: 'kid2',
+        tree_id: 'tree-1',
+        kind: 'parent_child',
+        source_person_id: 'dad',
+        target_person_id: 'kid2',
+        union_id: null,
+      },
+    ];
+
+    const result = await computeLayout(bigPersons, bigLinks, 'hierarchical');
+    expect(result['kid1']!.y).toBe(result['kid2']!.y);
+    expect(Math.abs(result['kid1']!.x - result['kid2']!.x)).toBeGreaterThanOrEqual(
+      PERSON_NODE_WIDTH,
+    );
+    expect(result['kid1']!.y).toBeGreaterThan(result['dad']!.y);
+    expect(result['dad']!.y).toBeGreaterThan(result['gp1']!.y);
+  });
+});

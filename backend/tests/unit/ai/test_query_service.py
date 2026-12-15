@@ -560,3 +560,97 @@ def test_dtos_and_real_embedding_protocol() -> None:
         Settings(_env_file=None),
     )
     assert service is not None
+
+
+async def test_lexical_rerank_prefers_exact_person_name_over_relatives() -> None:
+    subgraph, persons = _subgraph(["Maria Isabel Figueroa", "Alan Dario Miksys"])
+    maria, alan = persons
+    tree_id = subgraph.tree.id
+    hits = [
+        _hit(
+            tree_id,
+            alan,
+            "Nombre: Alan Dario Miksys | Padres: Maria Isabel Figueroa",
+            score=0.95,
+        ),
+        _hit(
+            tree_id,
+            maria,
+            "Nombre: Maria Isabel Figueroa | Notas: docente",
+            score=0.4,
+        ),
+    ]
+    llm = FakeLLM(["ok"])
+    service = AiQueryService(
+        FakeTreeService(subgraph),  # type: ignore[arg-type]
+        FakeVectorStore(hits),  # type: ignore[arg-type]
+        FakeEmbedding(),
+        llm,
+        Settings(_env_file=None),
+    )
+
+    await _collect(service, tree_id, "¿Quién es Maria Isabel Figueroa?")
+    prompt = llm.messages[0][1].content
+    assert prompt.index(str(maria.id)) < prompt.index(str(alan.id))
+
+
+async def test_relation_question_targets_father_of_named_person() -> None:
+    subgraph, persons = _subgraph(
+        ["Carlos", "Matias"], [(0, 1, "parent_child")]
+    )
+    carlos, matias = persons
+    tree_id = subgraph.tree.id
+    llm = FakeLLM(["ok"])
+    service = AiQueryService(
+        FakeTreeService(subgraph),  # type: ignore[arg-type]
+        FakeVectorStore([]),  # type: ignore[arg-type]
+        FakeEmbedding(),
+        llm,
+        Settings(_env_file=None),
+    )
+
+    await _collect(service, tree_id, "¿Quién es el padre de Matias?")
+    prompt = llm.messages[0][1].content
+    assert prompt.index(str(carlos.id)) < prompt.index(str(matias.id))
+
+
+async def test_grandparents_question_prioritizes_grandparents() -> None:
+    subgraph, persons = _subgraph(
+        ["Abuelo", "Padre", "Nieto"],
+        [(0, 1, "parent_child"), (1, 2, "parent_child")],
+    )
+    abuelo, padre, nieto = persons
+    tree_id = subgraph.tree.id
+    llm = FakeLLM(["ok"])
+    service = AiQueryService(
+        FakeTreeService(subgraph),  # type: ignore[arg-type]
+        FakeVectorStore([]),  # type: ignore[arg-type]
+        FakeEmbedding(),
+        llm,
+        Settings(_env_file=None),
+    )
+
+    await _collect(service, tree_id, "¿Quiénes son los abuelos?")
+    prompt = llm.messages[0][1].content
+    assert str(abuelo.id) in prompt
+    assert str(padre.id) not in prompt
+    assert str(nieto.id) not in prompt
+
+
+async def test_count_question_is_answered_by_deterministic_fake() -> None:
+    from tree_app.infrastructure.ai.deterministic import DeterministicFakeLLM
+
+    subgraph, _ = _subgraph(["Ana", "Beto", "Carla"])
+    service = AiQueryService(
+        FakeTreeService(subgraph),  # type: ignore[arg-type]
+        FakeVectorStore([]),  # type: ignore[arg-type]
+        FakeEmbedding(),
+        DeterministicFakeLLM(),
+        Settings(_env_file=None),
+    )
+
+    answer, citations = await service.collect_stream(
+        subgraph.tree.id, "¿Cuántas personas hay en el árbol?"
+    )
+    assert answer == "El árbol tiene 3 personas activas."
+    assert citations == []

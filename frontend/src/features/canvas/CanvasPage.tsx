@@ -457,6 +457,10 @@ function CanvasFlow() {
   }, [rootPerson, rootIsPlaceholder]);
 
   const nodes = useMemo<PersonFlowNode[]>(() => {
+    // Wait for the initial automatic layout before mounting nodes so React
+    // Flow measures them once at their final positions (avoids remounts and
+    // stale measurements after an async layout pass).
+    if (!layoutReady) return [];
     return personsList.map((person) => {
       const position =
         dragPositions[person.id] ??
@@ -465,6 +469,8 @@ function CanvasFlow() {
         id: person.id,
         type: 'person',
         position,
+        initialWidth: PERSON_NODE_WIDTH,
+        initialHeight: PERSON_NODE_HEIGHT,
         selected: selectedPersonId === person.id,
         data: {
           person,
@@ -474,6 +480,7 @@ function CanvasFlow() {
       };
     });
   }, [
+    layoutReady,
     personsList,
     dragPositions,
     renderedPositions,
@@ -483,6 +490,7 @@ function CanvasFlow() {
   ]);
 
   const edges = useMemo<RelationFlowEdge[]>(() => {
+    if (!layoutReady) return [];
     return linksList.map((link) => {
       const isParentChild = link.kind === 'parent_child';
       let sourceHandle: string;
@@ -514,7 +522,7 @@ function CanvasFlow() {
         ariaLabel: isParentLinkLabel(isParentChild),
       };
     });
-  }, [linksList, selectedLinkId, dragPositions, renderedPositions]);
+  }, [layoutReady, linksList, selectedLinkId, dragPositions, renderedPositions]);
 
   const fitAll = () => {
     useWorkspaceStore.setState({ focusRequest: null });
@@ -539,7 +547,14 @@ function CanvasFlow() {
         }, 60);
         return persistLayoutPositions(positions).then((saved) => {
           if (saved) {
-            const label = mode === 'compact' ? 'compacta' : mode === 'horizontal' ? 'horizontal' : 'vertical';
+            const label =
+              mode === 'compact'
+                ? 'compacta'
+                : mode === 'horizontal'
+                  ? 'horizontal'
+                  : mode === 'hierarchical'
+                    ? 'jerárquica amplia'
+                    : 'vertical';
             toast.success(`Distribución ${label} aplicada`);
           }
         });
@@ -748,7 +763,7 @@ function CanvasFlow() {
             connectionLineComponent={CustomConnectionLine as ConnectionLineComponent<PersonFlowNode>}
             connectionRadius={28}
             fitView={false}
-            minZoom={0.2}
+            minZoom={0.1}
             maxZoom={2}
             deleteKeyCode={null}
             zoomOnDoubleClick={false}
@@ -772,6 +787,7 @@ function CanvasFlow() {
               style={{ opacity: 0.72 }}
             />
           </ReactFlow>
+          {!layoutReady ? <CanvasLoading /> : null}
           <CanvasToolbar onFit={fitAll} onApplyLayout={applyAutomaticLayout} layoutBusy={layoutBusy} />
           {dragFeedback && !dragFeedback.valid ? (
             <span className="sr-only" role="status" aria-live="polite">

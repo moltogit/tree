@@ -222,15 +222,29 @@ test.describe.serial('Wave 5 card quick fields, view persistence and auto-layout
     await layoutButton.click();
     const menu = page.getByTestId('layout-menu');
     await expect(menu).toBeVisible();
+    await expect(page.getByTestId('layout-option-hierarchical')).toBeVisible();
     await expect(page.getByTestId('layout-option-vertical')).toBeVisible();
     await expect(page.getByTestId('layout-option-horizontal')).toBeVisible();
     await expect(page.getByTestId('layout-option-compact')).toBeVisible();
 
+    await page.getByTestId('layout-option-hierarchical').click();
+    await expect(page.getByText('Distribución jerárquica amplia aplicada')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect
+      .poll(async () => JSON.stringify(await getPositions()))
+      .not.toBe(JSON.stringify(initial));
+    await waitForNodesInViewport(page);
+    const hierarchical = await getPositions();
+
+    await layoutButton.click();
     await page.getByTestId('layout-option-horizontal').click();
     await expect(page.getByText('Distribución horizontal aplicada')).toBeVisible({
       timeout: 15_000,
     });
-    await expect.poll(async () => JSON.stringify(await getPositions())).not.toBe(JSON.stringify(initial));
+    await expect
+      .poll(async () => JSON.stringify(await getPositions()))
+      .not.toBe(JSON.stringify(hierarchical));
     await waitForNodesInViewport(page);
     const horizontal = await getPositions();
 
@@ -264,5 +278,19 @@ test.describe.serial('Wave 5 card quick fields, view persistence and auto-layout
     await expect
       .poll(async () => JSON.stringify(await getPositions()))
       .toBe(JSON.stringify(vertical));
+  });
+
+  test('header export button downloads the tree as a GEDCOM file', async ({ page }) => {
+    await page.goto('/');
+    await waitForCanvas(page);
+
+    const exportButton = page.getByTestId('export-gedcom-button');
+    await expect(exportButton).toBeVisible();
+    await expect(exportButton).toContainText('Exportar');
+
+    const downloadPromise = page.waitForEvent('download');
+    await exportButton.click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/\.ged$/i);
   });
 });

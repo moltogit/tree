@@ -23,6 +23,10 @@ _CONTEXT_LINE_RE = re.compile(
 )
 _CHUNK_SIZE = 24
 _MAX_SUMMARY_CHARS = 240
+_TOTAL_PERSONS_RE = re.compile(r"personas_activas=(\d+)")
+_COUNT_QUESTION_RE = re.compile(
+    r"\b(cu[aá]nt[oa]s?|n[uú]mero|total)\b.*\b(personas?|miembros?|familiares?|individuos?)\b"
+)
 
 
 def _parse_context_section(text: str) -> list[tuple[str, str]]:
@@ -55,6 +59,27 @@ def _extract_contexts(messages: Sequence[ChatMessage]) -> list[tuple[str, str]]:
 class DeterministicFakeLLM:
     """Offline LLMPort implementation with strict, deterministic citations."""
 
+    @staticmethod
+    def _question_from(messages: Sequence[ChatMessage]) -> str:
+        for message in reversed(messages):
+            if message.role != "user":
+                continue
+            marker = message.content.find("Pregunta:")
+            if marker == -1:
+                continue
+            line = message.content[marker + len("Pregunta:") :].splitlines()
+            if line:
+                return line[0].strip()
+        return ""
+
+    @staticmethod
+    def _total_persons(messages: Sequence[ChatMessage]) -> int | None:
+        for message in reversed(messages):
+            match = _TOTAL_PERSONS_RE.search(message.content)
+            if match is not None:
+                return int(match.group(1))
+        return None
+
     async def generate(
         self,
         messages: Sequence[ChatMessage],
@@ -63,6 +88,11 @@ class DeterministicFakeLLM:
         max_tokens: int = 800,
     ) -> str:
         del temperature, max_tokens
+        question = self._question_from(messages)
+        total_persons = self._total_persons(messages)
+        if total_persons is not None and _COUNT_QUESTION_RE.search(question.lower()):
+            noun = "persona activa" if total_persons == 1 else "personas activas"
+            return f"El árbol tiene {total_persons} {noun}."
         entries = _extract_contexts(messages)
         if not entries:
             return _NO_CONTEXT_ANSWER

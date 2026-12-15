@@ -54,6 +54,14 @@ function citationTestId(citation: AiCitation): string {
   return 'ai-citation-0';
 }
 
+const CITATION_MARKER_RE =
+  /\[[0-9a-fA-F-]{36}\s*\/\s*(?:[0-9a-fA-F-]{36}|-)\]/g;
+
+/** Hide raw internal citation markers; citations are rendered as chips below. */
+function displayAnswer(content: string): string {
+  return content.replace(CITATION_MARKER_RE, '').replace(/[ \t]+$/gm, '');
+}
+
 export function AiChatDrawer({ open, onClose }: AiChatDrawerProps) {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -328,7 +336,7 @@ export function AiChatDrawer({ open, onClose }: AiChatDrawerProps) {
                   data-testid="ai-chat-answer"
                   className="whitespace-pre-wrap leading-relaxed"
                 >
-                  {message.content}
+                  {displayAnswer(message.content)}
                   {message.status === 'streaming' ? (
                     <span
                       aria-hidden="true"

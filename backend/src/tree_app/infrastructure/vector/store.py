@@ -287,6 +287,41 @@ class PgVectorStore:
             value = await session.scalar(statement, {"tree_id": tree_id})
         return int(value or 0)
 
+    async def list_documents(
+        self, tree_id: UUID, doc_type: str = "person_context"
+    ) -> list[VectorDocument]:
+        statement = text(
+            """
+            SELECT id, tree_id, person_id, doc_type, content, metadata,
+                   updated_at
+            FROM rag_documents
+            WHERE tree_id = :tree_id AND doc_type = :doc_type
+            ORDER BY person_id
+            """
+        )
+        async with self._session_factory() as session:
+            result = await session.execute(
+                statement, {"tree_id": tree_id, "doc_type": doc_type}
+            )
+            rows = result.mappings().all()
+        documents: list[VectorDocument] = []
+        for row in rows:
+            updated_at = row["updated_at"]
+            if not isinstance(updated_at, datetime):
+                updated_at = datetime.fromisoformat(str(updated_at))
+            documents.append(
+                VectorDocument(
+                    id=_as_uuid(row["id"]),
+                    tree_id=_as_uuid(row["tree_id"]),
+                    person_id=_as_uuid(row["person_id"]),
+                    doc_type=str(row["doc_type"]),
+                    content=str(row["content"]),
+                    metadata=_parse_metadata(row["metadata"]),
+                    updated_at=updated_at,
+                )
+            )
+        return documents
+
     async def list_document_embeddings(
         self, tree_id: UUID, doc_type: str = "person_context"
     ) -> dict[UUID, list[float]]:

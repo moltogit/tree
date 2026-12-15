@@ -82,3 +82,7 @@ class VectorStorePort(Protocol):
     async def list_document_embeddings(
         self, tree_id: UUID, doc_type: str = "person_context"
     ) -> dict[UUID, list[float]]: ...
+
+    async def list_documents(
+        self, tree_id: UUID, doc_type: str = "person_context"
+    ) -> list[VectorDocument]: ...

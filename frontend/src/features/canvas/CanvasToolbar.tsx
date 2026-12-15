@@ -6,6 +6,7 @@ import {
   Network,
   Redo2,
   Rows3,
+  TreePine,
   Undo2,
 } from 'lucide-react';
 import type { LayoutMode } from './layout';
@@ -27,6 +28,12 @@ const LAYOUT_OPTIONS: ReadonlyArray<{
   hint: string;
   icon: typeof Rows3;
 }> = [
+  {
+    mode: 'hierarchical',
+    label: 'Jerárquico amplio',
+    hint: 'Abuelos, padres, hijos y nietos en filas separadas',
+    icon: TreePine,
+  },
   {
     mode: 'vertical',
     label: 'Vertical',

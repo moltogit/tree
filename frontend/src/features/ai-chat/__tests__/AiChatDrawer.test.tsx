@@ -204,6 +204,28 @@ describe('AiChatButton + AiChatDrawer', () => {
     expect(mocks.toast).toHaveBeenCalledWith('Fuente citada: Acta de nacimiento');
   });
 
+  it('hides raw internal citation markers in the rendered answer', async () => {
+    const anaId = '11111111-1111-1111-1111-111111111111';
+    mocks.streamAiQuery.mockResolvedValueOnce({
+      answer: `Según el árbol: [${anaId} / -] Ana nació en 1900.`,
+      citations: [{ person_id: anaId, source_id: null, label: 'Ana Pérez' }],
+    });
+
+    render(<AiChatDrawer open onClose={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('ai-chat-input'), {
+      target: { value: '¿Cuándo nació Ana?' },
+    });
+    fireEvent.click(screen.getByTestId('ai-chat-send'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-chat-answer')).toHaveTextContent(
+        'Según el árbol: Ana nació en 1900.',
+      );
+    });
+    expect(screen.getByTestId('ai-chat-answer')).not.toHaveTextContent(anaId);
+    expect(screen.getByTestId(`ai-citation-${anaId}`)).toHaveTextContent('Ana Pérez');
+  });
+
   it('shows an inline error with Retry and toast action when the stream fails', async () => {
     mocks.streamAiQuery
       .mockRejectedValueOnce(new Error('Sin conexión'))

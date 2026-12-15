@@ -5,7 +5,7 @@ import type { Link, Person } from '@/core/state/workspaceStore';
 export const PERSON_NODE_WIDTH = 224;
 export const PERSON_NODE_HEIGHT = 112;
 
-export type LayoutMode = 'vertical' | 'horizontal' | 'compact';
+export type LayoutMode = 'hierarchical' | 'vertical' | 'horizontal' | 'compact';
 
 let elkInstance: InstanceType<typeof ELK> | null = null;
 
@@ -32,33 +32,56 @@ export function clearRenderedPositions(): void {
   renderedPositions = {};
 }
 
-const LAYOUT_OPTIONS: Record<LayoutMode, Record<string, string>> = {
+const COMPACT_LAYOUT_OPTIONS: Record<string, string> = {
+  'elk.algorithm': 'mrtree',
+  'elk.direction': 'DOWN',
+  'elk.spacing.nodeNode': '34',
+  'elk.spacing.edgeNode': '20',
+  'elk.padding': '[top=32,left=32,bottom=32,right=32]',
+};
+
+interface GenerationalLayoutOptions {
+  direction: 'vertical' | 'horizontal';
+  layerGap: number;
+  partnerGap: number;
+  unitGap: number;
+  groupGap: number;
+  padding: number;
+}
+
+/**
+ * Generational layouts are intentionally wide: each generation gets its own
+ * row/column, couples stay together, sibling families are centered beneath
+ * their parents and blocks never collide. This keeps abuelos → padres → hijos
+ * → nietos lines visually separated.
+ */
+const GENERATIONAL_LAYOUT_OPTIONS: Record<
+  Exclude<LayoutMode, 'compact'>,
+  GenerationalLayoutOptions
+> = {
+  hierarchical: {
+    direction: 'vertical',
+    layerGap: 230,
+    partnerGap: 32,
+    unitGap: 110,
+    groupGap: 190,
+    padding: 48,
+  },
   vertical: {
-    'elk.algorithm': 'layered',
-    'elk.direction': 'DOWN',
-    'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
-    'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
-    'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-    'elk.layered.spacing.nodeNodeBetweenLayers': '110',
-    'elk.spacing.nodeNode': '90',
-    'elk.padding': '[top=40,left=40,bottom=40,right=40]',
+    direction: 'vertical',
+    layerGap: 175,
+    partnerGap: 28,
+    unitGap: 76,
+    groupGap: 132,
+    padding: 40,
   },
   horizontal: {
-    'elk.algorithm': 'layered',
-    'elk.direction': 'RIGHT',
-    'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
-    'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
-    'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-    'elk.layered.spacing.nodeNodeBetweenLayers': '120',
-    'elk.spacing.nodeNode': '80',
-    'elk.padding': '[top=40,left=40,bottom=40,right=40]',
-  },
-  compact: {
-    'elk.algorithm': 'mrtree',
-    'elk.direction': 'DOWN',
-    'elk.spacing.nodeNode': '34',
-    'elk.spacing.edgeNode': '20',
-    'elk.padding': '[top=32,left=32,bottom=32,right=32]',
+    direction: 'horizontal',
+    layerGap: 220,
+    partnerGap: 28,
+    unitGap: 72,
+    groupGap: 128,
+    padding: 40,
   },
 };
 
@@ -115,6 +138,231 @@ function gridFallback(persons: readonly Person[]): PositionMap {
   return result;
 }
 
+interface UnitPlacement {
+  id: string;
+  members: Person[];
+  stableIndex: number;
+  crossSize: number;
+  width: number;
+  desiredCenter: number | null;
+  parentKey: string;
+}
+
+function computeGenerationalLayout(
+  persons: readonly Person[],
+  links: readonly Link[],
+  options: GenerationalLayoutOptions,
+): PositionMap {
+  const ids = persons.map((person) => person.id);
+  const personIds = new Set(ids);
+  const indexById = new Map(ids.map((id, index) => [id, index]));
+
+  // Union-find groups partners so each couple shares one generation and one block.
+  const parent = new Map<string, string>(ids.map((id) => [id, id]));
+  const find = (id: string): string => {
+    let root = id;
+    while (parent.get(root) !== root) {
+      root = parent.get(root) ?? root;
+    }
+    let current = id;
+    while (parent.get(current) !== root) {
+      const next = parent.get(current) ?? root;
+      parent.set(current, root);
+      current = next;
+    }
+    return root;
+  };
+  const union = (a: string, b: string): void => {
+    const rootA = find(a);
+    const rootB = find(b);
+    if (rootA === rootB) return;
+    const indexA = indexById.get(rootA) ?? 0;
+    const indexB = indexById.get(rootB) ?? 0;
+    if (indexA <= indexB) {
+      parent.set(rootB, rootA);
+    } else {
+      parent.set(rootA, rootB);
+    }
+  };
+
+  const graphLinks = links.filter(
+    (link) => personIds.has(link.source_person_id) && personIds.has(link.target_person_id),
+  );
+  for (const link of graphLinks) {
+    if (link.kind === 'partner') {
+      union(link.source_person_id, link.target_person_id);
+    }
+  }
+
+  const units = new Map<string, Person[]>();
+  for (const person of persons) {
+    const root = find(person.id);
+    const members = units.get(root);
+    if (members) {
+      members.push(person);
+    } else {
+      units.set(root, [person]);
+    }
+  }
+  for (const members of units.values()) {
+    members.sort((a, b) => (indexById.get(a.id) ?? 0) - (indexById.get(b.id) ?? 0));
+  }
+
+  // Generation levels: parents always sit strictly above their children and
+  // partners share a level. Relaxation is bounded so malformed cycles still
+  // produce a finite deterministic layout.
+  const levels = new Map<string, number>([...units.keys()].map((id) => [id, 0]));
+  const parentEdges = new Map<string, Set<string>>();
+  for (const link of graphLinks) {
+    if (link.kind !== 'parent_child') continue;
+    const parentUnit = find(link.source_person_id);
+    const childUnit = find(link.target_person_id);
+    if (parentUnit === childUnit) continue;
+    const existing = parentEdges.get(childUnit);
+    if (existing) {
+      existing.add(parentUnit);
+    } else {
+      parentEdges.set(childUnit, new Set([parentUnit]));
+    }
+  }
+  const edgeList: Array<[string, string]> = [];
+  for (const [childUnit, parents] of parentEdges) {
+    for (const parentUnit of parents) {
+      edgeList.push([parentUnit, childUnit]);
+    }
+  }
+  const maxIterations = Math.max(units.size, 1);
+  for (let iteration = 0; iteration < maxIterations; iteration += 1) {
+    let changed = false;
+    for (const [parentUnit, childUnit] of edgeList) {
+      const next = (levels.get(parentUnit) ?? 0) + 1;
+      if ((levels.get(childUnit) ?? 0) < next) {
+        levels.set(childUnit, next);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  const minLevel = Math.min(...levels.values(), 0);
+  for (const [unitId, level] of levels) {
+    levels.set(unitId, level - minLevel);
+  }
+  const maxLevel = Math.max(...levels.values(), 0);
+
+  const unitsByLevel = new Map<number, string[]>();
+  for (const unitId of units.keys()) {
+    const level = levels.get(unitId) ?? 0;
+    const bucket = unitsByLevel.get(level);
+    if (bucket) {
+      bucket.push(unitId);
+    } else {
+      unitsByLevel.set(level, [unitId]);
+    }
+  }
+  for (const bucket of unitsByLevel.values()) {
+    bucket.sort((a, b) => {
+      const indexA = indexById.get(units.get(a)?.[0]?.id ?? '') ?? 0;
+      const indexB = indexById.get(units.get(b)?.[0]?.id ?? '') ?? 0;
+      return indexA - indexB;
+    });
+  }
+
+  const isVertical = options.direction === 'vertical';
+  const crossSize = isVertical ? PERSON_NODE_WIDTH : PERSON_NODE_HEIGHT;
+  const mainSize = isVertical ? PERSON_NODE_HEIGHT : PERSON_NODE_WIDTH;
+  const result: PositionMap = {};
+  const centers = new Map<string, number>();
+
+  for (let level = 0; level <= maxLevel; level += 1) {
+    const unitIds = unitsByLevel.get(level) ?? [];
+    if (unitIds.length === 0) continue;
+    const mainCoordinate = options.padding + level * (mainSize + options.layerGap);
+    const placements: UnitPlacement[] = unitIds.map((unitId) => {
+      const members = units.get(unitId) ?? [];
+      const parents = [...(parentEdges.get(unitId) ?? [])]
+        .filter((parentUnit) => centers.has(parentUnit))
+        .sort();
+      const desiredCenter =
+        parents.length > 0
+          ? parents.reduce((sum, parentUnit) => sum + (centers.get(parentUnit) ?? 0), 0) /
+            parents.length
+          : null;
+      const width =
+        members.length * crossSize + Math.max(0, members.length - 1) * options.partnerGap;
+      return {
+        id: unitId,
+        members,
+        stableIndex: indexById.get(members[0]?.id ?? '') ?? 0,
+        crossSize,
+        width,
+        desiredCenter,
+        // Siblings with the same parents form one group centered beneath that
+        // couple; unparented people in the same generation share a row block.
+        parentKey: parents.length > 0 ? parents.join('|') : `root:${level}`,
+      };
+    });
+
+    const grouped = new Map<string, UnitPlacement[]>();
+    for (const placement of placements) {
+      const group = grouped.get(placement.parentKey);
+      if (group) {
+        group.push(placement);
+      } else {
+        grouped.set(placement.parentKey, [placement]);
+      }
+    }
+    const groups = [...grouped.values()].map((items) => {
+      items.sort((a, b) => a.stableIndex - b.stableIndex);
+      const width =
+        items.reduce((sum, item) => sum + item.width, 0) +
+        Math.max(0, items.length - 1) * options.unitGap;
+      const desiredCenters = items
+        .map((item) => item.desiredCenter)
+        .filter((value): value is number => value !== null);
+      const desiredCenter =
+        desiredCenters.length > 0
+          ? desiredCenters.reduce((sum, value) => sum + value, 0) / desiredCenters.length
+          : null;
+      const stableIndex = Math.min(...items.map((item) => item.stableIndex));
+      return { items, width, desiredCenter, stableIndex };
+    });
+    groups.sort((a, b) => {
+      if (a.desiredCenter !== null && b.desiredCenter !== null) {
+        return a.desiredCenter - b.desiredCenter || a.stableIndex - b.stableIndex;
+      }
+      if (a.desiredCenter !== null) return -1;
+      if (b.desiredCenter !== null) return 1;
+      return a.stableIndex - b.stableIndex;
+    });
+
+    let cursor = Number.NEGATIVE_INFINITY;
+    for (const group of groups) {
+      const desiredLeft =
+        group.desiredCenter !== null ? group.desiredCenter - group.width / 2 : Number.NEGATIVE_INFINITY;
+      let left = Math.max(desiredLeft, cursor);
+      if (!Number.isFinite(left)) left = options.padding;
+      let unitCursor = left;
+      for (const item of group.items) {
+        centers.set(item.id, unitCursor + item.width / 2);
+        item.members.forEach((member, memberIndex) => {
+          const cross =
+            unitCursor + memberIndex * (item.crossSize + options.partnerGap);
+          const roundedCross = Math.round(cross);
+          const roundedMain = Math.round(mainCoordinate);
+          result[member.id] = isVertical
+            ? { x: roundedCross, y: roundedMain }
+            : { x: roundedMain, y: roundedCross };
+        });
+        unitCursor += item.width + options.unitGap;
+      }
+      cursor = unitCursor - options.unitGap + options.groupGap;
+    }
+  }
+
+  // Normalize so the bounding box starts at a predictable padding offset.
+  return result;
+}
+
 /** Computes a full automatic layout for every person in the selected distribution. */
 export async function computeLayout(
   persons: readonly Person[],
@@ -122,13 +370,55 @@ export async function computeLayout(
   mode: LayoutMode,
 ): Promise<PositionMap> {
   if (persons.length === 0) return {};
-  const raw = await runElkLayout(persons, links, LAYOUT_OPTIONS[mode]);
-  const fallback = gridFallback(persons);
-  const result: PositionMap = {};
-  for (const person of persons) {
-    result[person.id] = raw[person.id] ?? fallback[person.id] ?? { x: 0, y: 0 };
+  if (mode === 'compact') {
+    const raw = await runElkLayout(persons, links, COMPACT_LAYOUT_OPTIONS);
+    const fallback = gridFallback(persons);
+    const result: PositionMap = {};
+    for (const person of persons) {
+      result[person.id] = raw[person.id] ?? fallback[person.id] ?? { x: 0, y: 0 };
+    }
+    return result;
   }
-  return result;
+  const result = computeGenerationalLayout(
+    persons,
+    links,
+    GENERATIONAL_LAYOUT_OPTIONS[mode],
+  );
+  const fallback = gridFallback(persons);
+  const normalized = normalizePositions(result, persons, GENERATIONAL_LAYOUT_OPTIONS[mode].padding);
+  for (const person of persons) {
+    if (!normalized[person.id]) {
+      normalized[person.id] = fallback[person.id] ?? { x: 0, y: 0 };
+    }
+  }
+  return normalized;
+}
+
+function normalizePositions(
+  positions: PositionMap,
+  persons: readonly Person[],
+  padding: number,
+): PositionMap {
+  if (persons.length === 0) return positions;
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  for (const person of persons) {
+    const position = positions[person.id];
+    if (!position) continue;
+    if (position.x < minX) minX = position.x;
+    if (position.y < minY) minY = position.y;
+  }
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) return positions;
+  const normalized: PositionMap = {};
+  for (const person of persons) {
+    const position = positions[person.id];
+    if (!position) continue;
+    normalized[person.id] = {
+      x: Math.round(position.x - minX + padding),
+      y: Math.round(position.y - minY + padding),
+    };
+  }
+  return normalized;
 }
 
 function collides(a: Point, b: Point): boolean {
@@ -164,8 +454,8 @@ function findFreeSlot(candidate: Point, occupied: readonly Point[]): Point {
 }
 
 /**
- * Computes positions for persons without a saved position using the default
- * vertical layered layout. Existing person.position values are always respected.
+ * Computes positions for persons without a saved position using the broad
+ * generation layout. Existing person.position values are always respected.
  */
 export async function layoutPersons(
   persons: readonly Person[],
@@ -182,15 +472,24 @@ export async function layoutPersons(
   }
   if (missing.length === 0) return result;
 
-  const raw = await runElkLayout(persons, links, LAYOUT_OPTIONS.vertical);
-  for (const person of persons) {
-    const candidate = raw[person.id];
-    if (!result[person.id] && candidate) {
-      result[person.id] = candidate;
+  const raw = computeGenerationalLayout(
+    persons,
+    links,
+    GENERATIONAL_LAYOUT_OPTIONS.hierarchical,
+  );
+  const normalized = normalizePositions(
+    raw,
+    persons,
+    GENERATIONAL_LAYOUT_OPTIONS.hierarchical.padding,
+  );
+  for (const person of missing) {
+    const position = normalized[person.id];
+    if (position) {
+      result[person.id] = position;
     }
   }
 
-  // Any node ELK did not report still gets a deterministic fallback.
+  // Any node not reported still gets a deterministic fallback.
   const fallback = gridFallback(persons);
   missing.forEach((person) => {
     if (!result[person.id]) {
