@@ -607,4 +607,23 @@ class GedcomExportResponse(BaseModel):
     version: GedcomVersion
 
 
+class AiQueryRequest(BaseModel):
+    """AiQueryRequest contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=1000)
+    person_id: UUID | None = None
+
+
+class AiCitation(BaseModel):
+    """AiCitation contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    person_id: UUID | None
+    source_id: UUID | None
+    label: str
+
+
 CreateTreeResponse.model_rebuild()

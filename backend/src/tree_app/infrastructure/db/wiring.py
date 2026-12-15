@@ -7,10 +7,16 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from tree_app.application.ai.query_service import AiQueryService
 from tree_app.application.ports.embedding import EmbeddingPort
+from tree_app.application.ports.llm import LLMPort
 from tree_app.application.ports.storage import MediaStoragePort
 from tree_app.application.ports.vector import VectorStorePort
 from tree_app.application.services.graph_service import TreeService
+from tree_app.infrastructure.ai.factory import (
+    build_embedding_provider,
+    build_llm_provider,
+)
 from tree_app.infrastructure.config import Settings
 from tree_app.infrastructure.db.session import (
     create_async_engine_from_settings,
@@ -23,7 +29,6 @@ from tree_app.infrastructure.outbox.processor import OutboxProcessor
 from tree_app.infrastructure.storage.s3 import build_media_storage
 from tree_app.infrastructure.storage.service import MediaService
 from tree_app.infrastructure.storage.sources import SourceService
-from tree_app.infrastructure.vector.embeddings import build_embedding_provider
 from tree_app.infrastructure.vector.store import PgVectorStore
 
 if TYPE_CHECKING:
@@ -46,6 +51,8 @@ class DatabaseResources:
     embedding_provider: EmbeddingPort
     vector_store: VectorStorePort
     outbox_processor: OutboxProcessor
+    llm_provider: LLMPort
+    ai_query_service: AiQueryService
 
     async def dispose(self) -> None:
         await self.engine.dispose()
@@ -84,6 +91,14 @@ def build_database_resources(settings: Settings) -> DatabaseResources:
         vector_store,
         settings,
     )
+    llm_provider = build_llm_provider(settings)
+    ai_query_service = AiQueryService(
+        tree_service,
+        vector_store,
+        embedding_provider,
+        llm_provider,
+        settings,
+    )
     return DatabaseResources(
         engine=engine,
         session_factory=session_factory,
@@ -97,4 +112,6 @@ def build_database_resources(settings: Settings) -> DatabaseResources:
         embedding_provider=embedding_provider,
         vector_store=vector_store,
         outbox_processor=outbox_processor,
+        llm_provider=llm_provider,
+        ai_query_service=ai_query_service,
     )

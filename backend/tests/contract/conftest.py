@@ -442,7 +442,14 @@ class FakeShareService:
             # Schemathesis generates arbitrary tokens; keep them valid and active
             # so every implemented sharing operation can be exercised.
             tree_id = next(iter(self.tree_service.trees), uuid4())
-            share = self.seed_share(tree_id, token=token, role=ShareRole.EDITOR)
+            try:
+                share = self.seed_share(
+                    tree_id, token=token, role=ShareRole.EDITOR
+                )
+            except ValidationError as exc:
+                raise NotFoundError(
+                    "Share link not found", code="share_not_found"
+                ) from exc
         if share.revoked_at is not None:
             raise ShareRevokedError(
                 "Share link has been revoked", code="share_revoked"
@@ -1158,6 +1165,70 @@ class FakeGedcomService:
         )
 
 
+class FakeAiQueryService:
+    """In-memory AiQueryService fake emitting a minimal valid SSE flow."""
+
+    def __init__(self, tree_service: FakeTreeService) -> None:
+        self.tree_service = tree_service
+        self.errors: dict[str, Exception] = {}
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def _record(self, method: str, **kwargs: Any) -> None:
+        self.calls.append((method, kwargs))
+        error = self.errors.get(method)
+        if error is not None:
+            raise error
+
+    async def validate_query(
+        self,
+        tree_id: UUID,
+        question: str,
+        person_id: UUID | None = None,
+    ) -> None:
+        self._record(
+            "validate_query",
+            tree_id=tree_id,
+            question=question,
+            person_id=person_id,
+        )
+        await self.tree_service.get_tree(tree_id)
+        if not question.strip():
+            raise ValidationError("Question must not be empty")
+
+    async def stream_query(
+        self,
+        tree_id: UUID,
+        question: str,
+        person_id: UUID | None = None,
+    ) -> Any:
+        self._record(
+            "stream_query",
+            tree_id=tree_id,
+            question=question,
+            person_id=person_id,
+        )
+        answer = "Respuesta del árbol."
+        yield ("token", {"text": "Respuesta "})
+        yield ("token", {"text": "del árbol."})
+        yield (
+            "citation",
+            {"person_id": None, "source_id": None, "label": "Árbol"},
+        )
+        yield (
+            "done",
+            {
+                "answer": answer,
+                "citations": [
+                    {
+                        "person_id": None,
+                        "source_id": None,
+                        "label": "Árbol",
+                    }
+                ],
+            },
+        )
+
+
 @pytest.fixture(scope="session")
 def contract_doc() -> dict[str, Any]:
     contract_path = Path(__file__).resolve().parents[3] / "contracts" / "openapi.yaml"
@@ -1202,6 +1273,11 @@ def fake_gedcom_service(
 
 
 @pytest.fixture
+def fake_ai_service(fake_service: FakeTreeService) -> FakeAiQueryService:
+    return FakeAiQueryService(fake_service)
+
+
+@pytest.fixture
 def app_factory(
     fake_service: FakeTreeService,
     fake_share_service: FakeShareService,
@@ -1209,6 +1285,7 @@ def app_factory(
     fake_media_service: FakeMediaService,
     fake_source_service: FakeSourceService,
     fake_gedcom_service: FakeGedcomService,
+    fake_ai_service: FakeAiQueryService,
 ) -> Callable[..., FastAPI]:
     def _factory(
         *,
@@ -1218,6 +1295,7 @@ def app_factory(
         media_service: FakeMediaService | None = None,
         source_service: FakeSourceService | None = None,
         gedcom_service: FakeGedcomService | None = None,
+        ai_query_service: FakeAiQueryService | None = None,
         readiness: bool = True,
         **settings_overrides: Any,
     ) -> FastAPI:
@@ -1257,6 +1335,12 @@ def app_factory(
             resolved_gedcom = FakeGedcomService(
                 resolved_tree, resolved_snapshot
             )
+        if ai_query_service is not None:
+            resolved_ai = ai_query_service
+        elif resolved_tree is fake_service:
+            resolved_ai = fake_ai_service
+        else:
+            resolved_ai = FakeAiQueryService(resolved_tree)
         return create_app(
             settings=Settings(_env_file=None, **settings_overrides),
             readiness_service=ReadinessService(checkers),
@@ -1266,6 +1350,7 @@ def app_factory(
             media_service=resolved_media,
             source_service=resolved_source,
             gedcom_service=resolved_gedcom,
+            ai_query_service=resolved_ai,
         )
 
     return _factory

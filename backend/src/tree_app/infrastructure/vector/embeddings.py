@@ -75,5 +75,9 @@ class DeterministicHashEmbedding:
 
 
 def build_embedding_provider(settings: Settings) -> EmbeddingPort:
-    """Build the configured embedding provider (deterministic for W3-M1)."""
-    return DeterministicHashEmbedding(dim=settings.embedding_dim)
+    """Build the configured embedding provider through the AI factory."""
+    from tree_app.infrastructure.ai.factory import (
+        build_embedding_provider as factory_build_embedding_provider,
+    )
+
+    return factory_build_embedding_provider(settings)

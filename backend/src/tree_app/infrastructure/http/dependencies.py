@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from fastapi import Request
 
+from tree_app.application.ai.query_service import AiQueryService
 from tree_app.application.services.graph_service import TreeService
 from tree_app.infrastructure.auth.service import ShareService
 from tree_app.infrastructure.config import Settings
 from tree_app.infrastructure.db.snapshots.service import SnapshotService
 from tree_app.infrastructure.gedcom.service import GedcomService
+from tree_app.infrastructure.http.errors import ApiProblem
 from tree_app.infrastructure.storage.service import MediaService
 from tree_app.infrastructure.storage.sources import SourceService
 
@@ -52,4 +54,19 @@ def get_source_service(request: Request) -> SourceService:
 def get_gedcom_service(request: Request) -> GedcomService:
     """Resolve the GEDCOM anti-corruption service from application state."""
     service: GedcomService = request.app.state.gedcom_service
+    return service
+
+
+def get_ai_query_service(request: Request) -> AiQueryService:
+    """Resolve the Graph-RAG query service from application state."""
+    service: AiQueryService | None = getattr(
+        request.app.state, "ai_query_service", None
+    )
+    if service is None:
+        raise ApiProblem(
+            status=503,
+            title="Service Unavailable",
+            detail="AI query service is not configured",
+            code="provider_unavailable",
+        )
     return service

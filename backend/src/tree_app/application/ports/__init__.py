@@ -10,6 +10,14 @@ from tree_app.application.ports.graph import (
     UnitOfWork,
     UnitOfWorkFactory,
 )
+from tree_app.application.ports.llm import (
+    ChatMessage,
+    EmbeddingUnavailableError,
+    LLMPort,
+    LLMUnavailableError,
+    ProviderConfigurationError,
+    ProviderError,
+)
 from tree_app.application.ports.outbox import (
     GraphEvent,
     GraphEventType,
@@ -29,12 +37,18 @@ from tree_app.application.ports.vector import (
 )
 
 __all__ = [
+    "ChatMessage",
     "EmbeddingPort",
+    "EmbeddingUnavailableError",
     "GraphEvent",
     "GraphEventType",
+    "LLMPort",
+    "LLMUnavailableError",
     "MediaStoragePort",
     "OutboxRepository",
     "PersonRepository",
+    "ProviderConfigurationError",
+    "ProviderError",
     "ReadinessChecker",
     "StorageError",
     "StorageObjectNotFoundError",

@@ -24,6 +24,7 @@ from hypothesis import HealthCheck, given
 from hypothesis import settings as hypothesis_settings
 from hypothesis import strategies as st
 from schemathesis import GenerationMode
+from schemathesis.specs.openapi.checks import response_schema_conformance
 
 
 def _contract_path() -> Path:
@@ -83,7 +84,23 @@ def test_schemathesis_positive_cases_match_contract(
     operation = _find_operation(schema, operation_id)
     strategy = operation.as_strategy(generation_mode=GenerationMode.POSITIVE)
     case = data.draw(strategy, label=f"{operation_id} positive case")
-    response = case.call_and_validate()
+    if operation_id == "queryAi":
+        # The frozen contract declares the SSE body as a bare string, while
+        # Schemathesis 4.x validates each parsed SSE event object against the
+        # response schema. Skip only that incompatible schema check and assert
+        # the SSE protocol explicitly; status/content-type still validate.
+        response = case.call_and_validate(
+            excluded_checks=[response_schema_conformance]
+        )
+        assert response.status_code == 200
+        content_type = response.headers["content-type"]
+        if isinstance(content_type, list):
+            content_type = content_type[0] if content_type else ""
+        assert content_type.startswith("text/event-stream")
+        assert "event: token" in response.text
+        assert "event: done" in response.text
+    else:
+        response = case.call_and_validate()
     assert response.status_code < 500
     assert case.operation.app is app
 
