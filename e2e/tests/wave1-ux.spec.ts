@@ -7,8 +7,31 @@ function personNode(page: Page, name: string): Locator {
 async function waitForCanvas(page: Page): Promise<void> {
   await expect(page.getByTestId('canvas-page')).toBeVisible();
   await expect(page.getByTestId('root-card')).toBeVisible({ timeout: 15_000 });
-  // Wait for initial fitView animation to settle before measuring node boxes.
-  await page.waitForTimeout(650);
+  await page.waitForFunction(
+    () => {
+      const nodes = [...document.querySelectorAll('.react-flow__node')];
+      if (nodes.length === 0) return false;
+      return nodes.every((node) => {
+        const rect = node.getBoundingClientRect();
+        return (
+          rect.width > 0 &&
+          rect.left >= -2 &&
+          rect.top >= -2 &&
+          rect.right <= window.innerWidth + 2 &&
+          rect.bottom <= window.innerHeight + 2
+        );
+      });
+    },
+    null,
+    { timeout: 12_000 },
+  );
+  // Wait for the fitView animation to settle before measuring node boxes.
+  await page.waitForTimeout(450);
+}
+
+async function fitView(page: Page): Promise<void> {
+  await page.keyboard.press('f');
+  await page.waitForTimeout(450);
 }
 
 async function selectPerson(page: Page, name: string): Promise<void> {
@@ -61,9 +84,13 @@ async function dragHandleToPoint(
   const box = await sourceHandle.boundingBox();
   if (!box) throw new Error('Handle has no bounding box');
   const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await sourceHandle.hover();
+  await page.waitForTimeout(40);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
+  await page.waitForTimeout(60);
   await page.mouse.move(targetPoint.x, targetPoint.y, { steps: 18 });
+  await page.waitForTimeout(60);
   await page.mouse.up();
 }
 
@@ -77,9 +104,13 @@ async function dragHandleToNode(
   if (!src || !dst) throw new Error('Missing bounding box for drag');
   const start = { x: src.x + src.width / 2, y: src.y + src.height / 2 };
   const end = { x: dst.x + dst.width / 2, y: dst.y + dst.height / 2 };
+  await sourceHandle.hover();
+  await page.waitForTimeout(40);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
+  await page.waitForTimeout(60);
   await page.mouse.move(end.x, end.y, { steps: 18 });
+  await page.waitForTimeout(60);
   await page.mouse.up();
 }
 
@@ -89,6 +120,7 @@ test.describe.serial('Wave 1 UX-first canvas', () => {
   }) => {
     await page.goto('/');
     await waitForCanvas(page);
+    await fitView(page);
 
     // Root card is focused immediately with the inline placeholder; no setup wizard/modal.
     const rootInput = page.getByPlaceholder('Empezá acá — escribí un nombre');
@@ -146,6 +178,7 @@ test.describe.serial('Wave 1 UX-first canvas', () => {
   }) => {
     await page.goto('/');
     await waitForCanvas(page);
+    await fitView(page);
 
     const edges = page.locator('.react-flow__edge');
     const beforeCount = await edges.count();
@@ -173,6 +206,7 @@ test.describe.serial('Wave 1 UX-first canvas', () => {
   }) => {
     await page.goto('/');
     await waitForCanvas(page);
+    await fitView(page);
 
     await selectPerson(page, 'Luis');
     await page.keyboard.press('Delete');
@@ -194,6 +228,7 @@ test.describe.serial('Wave 1 UX-first canvas', () => {
   }) => {
     await page.goto('/');
     await waitForCanvas(page);
+    await fitView(page);
 
     await selectPerson(page, 'Beto');
     await page.getByTestId('details-button').click();
@@ -238,6 +273,7 @@ test.describe.serial('Wave 1 UX-first canvas', () => {
   }) => {
     await page.goto('/');
     await waitForCanvas(page);
+    await fitView(page);
 
     const edges = page.locator('.react-flow__edge');
     const beforeCount = await edges.count();
