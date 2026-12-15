@@ -32,21 +32,18 @@ FROM python:3.12-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:/usr/local/bin:/usr/bin:/bin" \
+    HOME=/tmp \
+    TMPDIR=/tmp \
     TREE_ENV=production
-
-RUN groupadd --system --gid 1001 tree \
-    && useradd --system --uid 1001 --gid tree --create-home --shell /usr/sbin/nologin tree
-
-# Keep uv available so the documented `uv run --no-sync uvicorn ...` command works
-# without touching the network or the installed virtualenv.
-COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv
 
 WORKDIR /app
 
-COPY --from=builder --chown=tree:tree /app /app
+# UID/GID numérico no-root: python:3.12-slim no incluye groupadd/useradd.
+# /tmp es 1777 por defecto en debian slim, así que HOME y TMPDIR son escribibles.
+COPY --from=builder --chown=1001:1001 /app /app
 
-USER tree
+USER 1001:1001
 
 EXPOSE 8000
 
-CMD ["uv", "run", "--no-sync", "uvicorn", "tree_app.infrastructure.http.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "tree_app.infrastructure.http.main:app", "--host", "0.0.0.0", "--port", "8000"]
