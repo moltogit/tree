@@ -55,8 +55,8 @@ OWNERSHIP: dict[str, tuple[str, ...]] = {
     "W3-M3": ("backend/**",),
     "W3-M4": ("frontend/**",),
     "W4-M1": ("backend/**",),
-    "W4-M2": ("backend/src/tree_app/infrastructure/external/**",),
-    "W4-M3": ("frontend/src/features/analytics/**",),
+    "W4-M2": ("backend/**",),
+    "W4-M3": ("frontend/**",),
     "W4-M4": ("backend/**", "infra/**", ".github/workflows/release.yml"),
 }
 
