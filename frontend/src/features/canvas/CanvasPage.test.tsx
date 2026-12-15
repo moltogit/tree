@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   createLink: vi.fn(),
   deleteLink: vi.fn(),
   undoOperation: vi.fn(),
+  getKinship: vi.fn(),
 }));
 
 vi.mock('@/shared/api/treeApi', () => api);
@@ -289,5 +290,139 @@ describe('CanvasPage bootstrap + onboarding', () => {
     });
     expect(tabEvent.defaultPrevented).toBe(true);
     expect(await screen.findByTestId(`person-node-${partner.id}`)).toBeInTheDocument();
+  });
+
+  it('highlights the exact kinship path on Shift+Click and clears it with Escape/close', async () => {
+    const persons: Person[] = [
+      { ...ROOT, id: 'person-a', display_name: 'Ana', position: { x: 0, y: 0 } },
+      { ...ROOT, id: 'person-b', display_name: 'Beto', position: { x: 0, y: 180 } },
+      { ...ROOT, id: 'person-c', display_name: 'Carla', position: { x: 0, y: 360 } },
+      { ...ROOT, id: 'person-d', display_name: 'Dora', position: { x: 240, y: 0 } },
+    ];
+    const links = [
+      {
+        id: 'link-ab',
+        tree_id: TREE.id,
+        kind: 'parent_child' as const,
+        source_person_id: 'person-a',
+        target_person_id: 'person-b',
+        union_id: null,
+      },
+      {
+        id: 'link-bc',
+        tree_id: TREE.id,
+        kind: 'parent_child' as const,
+        source_person_id: 'person-b',
+        target_person_id: 'person-c',
+        union_id: null,
+      },
+    ];
+    api.listTrees.mockResolvedValue({ trees: [TREE] });
+    api.getSubgraph.mockResolvedValue({
+      tree: TREE,
+      persons,
+      links,
+      unions: [],
+    });
+    api.getKinship.mockResolvedValue({
+      person_a_id: 'person-a',
+      person_b_id: 'person-c',
+      related: true,
+      relationship: 'Nieta',
+      description: 'Carla es nieta de Ana por vía de Beto.',
+      degree: 2,
+      path_person_ids: ['person-a', 'person-b', 'person-c'],
+      path_link_ids: ['link-ab', 'link-bc'],
+    });
+
+    renderCanvas();
+    const ana = await screen.findByTestId('person-node-person-a');
+    const carla = screen.getByTestId('person-node-person-c');
+
+    fireEvent.click(ana, { shiftKey: true });
+    await waitFor(() => {
+      expect(useWorkspaceStore.getState().kinshipStartPersonId).toBe('person-a');
+    });
+    expect(ana).toHaveAttribute('data-kinship-start', 'true');
+    expect(useWorkspaceStore.getState().selectedPersonId).toBeNull();
+    expect(api.getKinship).not.toHaveBeenCalled();
+
+    fireEvent.click(carla, { shiftKey: true });
+    await waitFor(() => {
+      expect(api.getKinship).toHaveBeenCalledWith(
+        TREE.id,
+        'person-a',
+        'person-c',
+        expect.any(AbortSignal),
+      );
+    });
+
+    const pill = await screen.findByTestId('kinship-pill');
+    expect(pill).toHaveAttribute('role', 'status');
+    expect(screen.getByTestId('kinship-relationship')).toHaveTextContent('Nieta');
+    expect(screen.getByTestId('kinship-description')).toHaveTextContent(
+      'Carla es nieta de Ana por vía de Beto.',
+    );
+    expect(screen.getByTestId('kinship-degree')).toHaveTextContent('Grado 2');
+    expect(useWorkspaceStore.getState().kinshipStartPersonId).toBeNull();
+    expect(screen.getByTestId('person-node-person-a')).toHaveAttribute(
+      'data-kinship-highlight',
+      'true',
+    );
+    expect(screen.getByTestId('person-node-person-b')).toHaveAttribute(
+      'data-kinship-highlight',
+      'true',
+    );
+    expect(screen.getByTestId('person-node-person-c')).toHaveAttribute(
+      'data-kinship-highlight',
+      'true',
+    );
+    expect(screen.getByTestId('person-node-person-d')).not.toHaveAttribute(
+      'data-kinship-highlight',
+    );
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('kinship-pill')).not.toBeInTheDocument();
+    });
+    expect(useWorkspaceStore.getState().kinshipHighlight).toBeNull();
+    expect(screen.getByTestId('person-node-person-a')).not.toHaveAttribute(
+      'data-kinship-highlight',
+    );
+
+    fireEvent.click(ana, { shiftKey: true });
+    fireEvent.click(carla, { shiftKey: true });
+    await screen.findByTestId('kinship-pill');
+    fireEvent.click(screen.getByTestId('close-kinship-pill'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('kinship-pill')).not.toBeInTheDocument();
+    });
+    expect(useWorkspaceStore.getState().kinshipHighlight).toBeNull();
+  });
+
+  it('clears the armed kinship start when Shift+Clicking the same person again', async () => {
+    api.listTrees.mockResolvedValue({ trees: [TREE] });
+    api.getSubgraph.mockResolvedValue({
+      tree: TREE,
+      persons: [ROOT],
+      links: [],
+      unions: [],
+    });
+
+    renderCanvas();
+    const rootNode = await screen.findByTestId(`person-node-${ROOT.id}`);
+    fireEvent.click(rootNode, { shiftKey: true });
+    await waitFor(() => {
+      expect(useWorkspaceStore.getState().kinshipStartPersonId).toBe(ROOT.id);
+    });
+    expect(rootNode).toHaveAttribute('data-kinship-start', 'true');
+
+    fireEvent.click(rootNode, { shiftKey: true });
+    await waitFor(() => {
+      expect(useWorkspaceStore.getState().kinshipStartPersonId).toBeNull();
+    });
+    expect(rootNode).not.toHaveAttribute('data-kinship-start');
+    expect(screen.queryByTestId('kinship-pill')).not.toBeInTheDocument();
+    expect(api.getKinship).not.toHaveBeenCalled();
   });
 });

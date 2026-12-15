@@ -167,6 +167,10 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonFlowNode>) 
   const dragFeedback = useDragFeedback();
   const media = useMediaStore((state) => state.media);
   const sources = useMediaStore((state) => state.sources);
+  const kinshipHighlight = useWorkspaceStore((state) => state.kinshipHighlight);
+  const kinshipStartPersonId = useWorkspaceStore((state) => state.kinshipStartPersonId);
+  const isKinshipHighlighted = kinshipHighlight?.pathPersonIds.includes(id) ?? false;
+  const isKinshipStart = kinshipStartPersonId === id;
   const [fileDropActive, setFileDropActive] = useState(false);
   const [uploading, setUploading] = useState(false);
 
@@ -198,6 +202,10 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonFlowNode>) 
     selected
       ? 'border-stone-500 ring-2 ring-stone-400/60 shadow-[0_2px_4px_rgba(28,25,23,0.08),0_12px_32px_rgba(28,25,23,0.12)]'
       : 'border-stone-200/90 hover:border-stone-300',
+    isKinshipHighlighted
+      ? '!border-indigo-400 !bg-indigo-50/70 ring-2 ring-indigo-500/70 shadow-[0_2px_4px_rgba(79,70,229,0.12),0_12px_32px_rgba(79,70,229,0.18)]'
+      : '',
+    isKinshipStart ? '!border-indigo-400 ring-2 ring-indigo-400/60' : '',
     isValidTarget ? '!border-emerald-500 !bg-emerald-50/90 ring-2 ring-emerald-400/70' : '',
     isInvalidTarget ? '!border-rose-500 !bg-rose-50/90 ring-2 ring-rose-400/70' : '',
     fileDropActive ? '!border-sky-400 !bg-sky-50/90 ring-2 ring-sky-300/70' : '',
@@ -274,6 +282,7 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonFlowNode>) 
               <button
                 type="button"
                 onClick={(event) => {
+                  if (event.shiftKey) return;
                   event.stopPropagation();
                   actions.onStartEditing(id);
                 }}
@@ -336,6 +345,8 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonFlowNode>) 
     <div
       data-testid={`person-node-${id}`}
       data-person-name={person.display_name}
+      data-kinship-highlight={isKinshipHighlighted ? 'true' : undefined}
+      data-kinship-start={isKinshipStart ? 'true' : undefined}
       data-link-feedback={isValidTarget ? 'valid' : isInvalidTarget ? 'invalid' : undefined}
       data-file-dropzone={fileDropActive ? 'active' : undefined}
       className="relative w-56"

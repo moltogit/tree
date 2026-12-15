@@ -39,6 +39,11 @@ import {
   type DropSide,
 } from '@/core/commands/relations';
 import { useWorkspaceStore, type Link } from '@/core/state/workspaceStore';
+import { KinshipPill } from '@/features/analytics/KinshipPill';
+import {
+  cancelKinshipLookup,
+  handleKinshipShiftClick,
+} from '@/features/analytics/kinship';
 import {
   addRelative,
   bootstrapWorkspace,
@@ -503,6 +508,12 @@ function CanvasFlow() {
   useCanvasShortcuts({ fitView: fitAll });
 
   useEffect(() => {
+    return () => {
+      cancelKinshipLookup();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!layoutReady || nodes.length === 0 || !treeId) return;
     if (didInitialFitRef.current === treeId) return;
     let cancelled = false;
@@ -568,8 +579,18 @@ function CanvasFlow() {
     void persistPersonPosition(node.id, node.position);
   };
 
-  const handleNodeClick: NodeMouseHandler<PersonFlowNode> = (_event, node) => {
-    useWorkspaceStore.getState().selectPerson(node.id);
+  const handleNodeClick: NodeMouseHandler<PersonFlowNode> = (event, node) => {
+    if (event.shiftKey) {
+      event.stopPropagation();
+      event.preventDefault();
+      void handleKinshipShiftClick(node.id);
+      return;
+    }
+    cancelKinshipLookup();
+    const store = useWorkspaceStore.getState();
+    store.clearKinshipHighlight();
+    store.setKinshipStart(null);
+    store.selectPerson(node.id);
   };
 
   const handleNodeDoubleClick: NodeMouseHandler<PersonFlowNode> = (event, node) => {
@@ -585,7 +606,10 @@ function CanvasFlow() {
   };
 
   const handlePaneClick = () => {
+    cancelKinshipLookup();
     const store = useWorkspaceStore.getState();
+    store.clearKinshipHighlight();
+    store.setKinshipStart(null);
     store.selectPerson(null);
     store.selectLink(null);
   };
@@ -726,6 +750,7 @@ export function CanvasPage() {
       <ReactFlowProvider>
         <CanvasBootstrap />
       </ReactFlowProvider>
+      <KinshipPill />
     </div>
   );
 }

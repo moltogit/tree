@@ -7,7 +7,7 @@ import {
   type Edge,
   type EdgeProps,
 } from '@xyflow/react';
-import type { Link } from '@/core/state/workspaceStore';
+import { useWorkspaceStore, type Link } from '@/core/state/workspaceStore';
 import { unlinkLinkAction } from './actions';
 
 export type RelationEdgeData = {
@@ -37,9 +37,17 @@ function RelationEdgeComponent({
     borderRadius: 18,
   });
 
+  const kinshipHighlight = useWorkspaceStore((state) => state.kinshipHighlight);
+  const isKinshipHighlighted = kinshipHighlight?.pathLinkIds.includes(id) ?? false;
   const isPartner = data?.link.kind === 'partner';
-  const stroke = selected ? '#1c1917' : isPartner ? '#a8a29e' : '#b8b2ab';
-  const strokeWidth = selected ? 2.6 : isPartner ? 1.8 : 1.5;
+  const stroke = isKinshipHighlighted
+    ? '#4f46e5'
+    : selected
+      ? '#1c1917'
+      : isPartner
+        ? '#a8a29e'
+        : '#b8b2ab';
+  const strokeWidth = isKinshipHighlighted ? 3 : selected ? 2.6 : isPartner ? 1.8 : 1.5;
 
   return (
     <>

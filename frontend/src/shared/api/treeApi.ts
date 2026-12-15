@@ -63,6 +63,15 @@ export type ResolutionCandidatesResponse = components['schemas']['ResolutionCand
 export type MergePersonsRequest = components['schemas']['MergePersonsRequest'];
 export type MergePersonsResponse = components['schemas']['MergePersonsResponse'];
 
+// Wave 4 — analytics & external connectors
+export type KinshipResponse = components['schemas']['KinshipResponse'];
+export type TimelineEvent = components['schemas']['TimelineEvent'];
+export type TimelineResponse = components['schemas']['TimelineResponse'];
+export type OriginAggregate = components['schemas']['OriginAggregate'];
+export type OriginsResponse = components['schemas']['OriginsResponse'];
+export type ExternalPersonRecord = components['schemas']['ExternalPersonRecord'];
+export type ExternalSearchResponse = components['schemas']['ExternalSearchResponse'];
+
 export function listTrees(signal?: AbortSignal): Promise<{ trees: Tree[] }> {
   return requestJson<{ trees: Tree[] }>('/trees', signal ? { signal } : {});
 }
@@ -683,5 +692,63 @@ export function mergePersons(
   return requestJson<MergePersonsResponse>(
     `/trees/${encodeURIComponent(treeId)}/resolution/merge`,
     { method: 'POST', body },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Analytics (kinship, timeline, origins) & external connectors
+// ---------------------------------------------------------------------------
+
+export function getKinship(
+  treeId: string,
+  personAId: string,
+  personBId: string,
+  signal?: AbortSignal,
+): Promise<KinshipResponse> {
+  const params = new URLSearchParams();
+  params.set('person_a_id', personAId);
+  params.set('person_b_id', personBId);
+  return requestJson<KinshipResponse>(
+    `/trees/${encodeURIComponent(treeId)}/analytics/kinship?${params.toString()}`,
+    signal ? { signal } : {},
+  );
+}
+
+export function getTimeline(
+  treeId: string,
+  signal?: AbortSignal,
+): Promise<TimelineResponse> {
+  return requestJson<TimelineResponse>(
+    `/trees/${encodeURIComponent(treeId)}/analytics/timeline`,
+    signal ? { signal } : {},
+  );
+}
+
+export function getOrigins(
+  treeId: string,
+  signal?: AbortSignal,
+): Promise<OriginsResponse> {
+  return requestJson<OriginsResponse>(
+    `/trees/${encodeURIComponent(treeId)}/analytics/origins`,
+    signal ? { signal } : {},
+  );
+}
+
+export interface ExternalSearchParams {
+  query: string;
+  provider?: string;
+}
+
+export function searchExternalConnector(
+  treeId: string,
+  params: ExternalSearchParams,
+  signal?: AbortSignal,
+): Promise<ExternalSearchResponse> {
+  const query = new URLSearchParams();
+  query.set('query', params.query);
+  if (params.provider) query.set('provider', params.provider);
+  return requestJson<ExternalSearchResponse>(
+    `/trees/${encodeURIComponent(treeId)}/connectors/external/search?${query.toString()}`,
+    signal ? { signal } : {},
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useWorkspaceStore } from '@/core/state/workspaceStore';
+import { cancelKinshipLookup } from '@/features/analytics/kinship';
 import {
   addRelative,
   deletePersonAction,
@@ -118,6 +119,11 @@ export function useCanvasShortcuts({ fitView }: ShortcutHandlers): void {
         if (store.editingPersonId) {
           store.stopEditing();
         } else {
+          cancelKinshipLookup();
+          if (store.kinshipHighlight || store.kinshipStartPersonId) {
+            store.clearKinshipHighlight();
+            store.setKinshipStart(null);
+          }
           if (selectedLinkId) store.selectLink(null);
           if (selectedPersonId) store.selectPerson(null);
         }
