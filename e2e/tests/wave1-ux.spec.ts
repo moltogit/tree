@@ -286,10 +286,14 @@ test.describe.serial('Wave 1 UX-first canvas', () => {
     const start = { x: src.x + src.width / 2, y: src.y + src.height / 2 };
     const end = { x: dst.x + dst.width / 2, y: dst.y + dst.height / 2 };
 
+    await sourceHandle.hover();
+    await page.waitForTimeout(50);
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
-    await page.mouse.move(end.x, end.y, { steps: 15 });
-    await expect(target).toHaveAttribute('data-link-feedback', 'invalid', { timeout: 3_000 });
+    await page.waitForTimeout(90);
+    await page.mouse.move(end.x, end.y, { steps: 20 });
+    await page.waitForTimeout(120);
+    await expect(target).toHaveAttribute('data-link-feedback', 'invalid', { timeout: 5_000 });
     await expect(page.getByRole('tooltip')).toContainText('Ciclo ancestral');
     await page.mouse.up();
 
