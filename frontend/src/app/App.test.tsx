@@ -61,6 +61,15 @@ function stubFetchWithBackend() {
         jsonResponse({ tree: TREE, persons: [ROOT_PERSON], unions: [], links: [] }),
       );
     }
+    if (url === '/api/v1/trees/tree-1/media') {
+      return Promise.resolve(jsonResponse({ media: [] }));
+    }
+    if (url === '/api/v1/trees/tree-1/sources') {
+      return Promise.resolve(jsonResponse({ sources: [] }));
+    }
+    if (url === '/api/v1/trees/tree-1/snapshots') {
+      return Promise.resolve(jsonResponse({ snapshots: [] }));
+    }
     return Promise.reject(new Error(`Unexpected request: ${url}`));
   });
   vi.stubGlobal('fetch', fetchMock);
