@@ -8,6 +8,8 @@ from tree_app.application.services.graph_service import TreeService
 from tree_app.infrastructure.auth.service import ShareService
 from tree_app.infrastructure.config import Settings
 from tree_app.infrastructure.db.snapshots.service import SnapshotService
+from tree_app.infrastructure.storage.service import MediaService
+from tree_app.infrastructure.storage.sources import SourceService
 
 
 def get_tree_service(request: Request) -> TreeService:
@@ -32,3 +34,15 @@ def get_settings(request: Request) -> Settings:
     """Resolve settings from application state."""
     settings: Settings = request.app.state.settings
     return settings
+
+
+def get_media_service(request: Request) -> MediaService:
+    """Resolve the MediaService from application state."""
+    service: MediaService = request.app.state.media_service
+    return service
+
+
+def get_source_service(request: Request) -> SourceService:
+    """Resolve the SourceService from application state."""
+    service: SourceService = request.app.state.source_service
+    return service

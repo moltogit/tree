@@ -19,6 +19,8 @@ _CORE_TABLES = {
     "undo_entries",
     "share_links",
     "snapshots",
+    "media_objects",
+    "source_citations",
 }
 
 
@@ -190,4 +192,72 @@ def test_database_resources_are_lazy_and_disposable() -> None:
     assert resources.session_factory is not None
     assert resources.share_service is not None
     assert resources.snapshot_service is not None
+    assert resources.storage is not None
+    assert resources.media_service is not None
+    assert resources.source_service is not None
     asyncio.run(resources.dispose())
+
+
+def test_media_sources_migration_is_reversible_and_has_expected_schema(
+    database_url: str,
+) -> None:
+    config = alembic_config(database_url)
+    command.upgrade(config, "head")
+
+    command.downgrade(config, "0003_snapshots")
+    downgraded = asyncio.run(table_names(database_url))
+    assert "media_objects" not in downgraded
+    assert "source_citations" not in downgraded
+    assert "snapshots" in downgraded
+    assert "trees" in downgraded
+
+    command.upgrade(config, "head")
+    names = asyncio.run(table_names(database_url))
+    assert "media_objects" in names
+    assert "source_citations" in names
+
+    async def inspect() -> tuple[set[str], dict[str, str], dict[str, str]]:
+        engine = create_async_engine(database_url)
+        try:
+            async with engine.connect() as connection:
+                indexes = await connection.execute(
+                    text(
+                        "SELECT indexname FROM pg_indexes "
+                        "WHERE schemaname = 'public' "
+                        "AND tablename IN ('media_objects', 'source_citations')"
+                    )
+                )
+                media_columns = await connection.execute(
+                    text(
+                        "SELECT column_name, data_type FROM information_schema.columns "
+                        "WHERE table_name = 'media_objects'"
+                    )
+                )
+                source_columns = await connection.execute(
+                    text(
+                        "SELECT column_name, data_type FROM information_schema.columns "
+                        "WHERE table_name = 'source_citations'"
+                    )
+                )
+                return (
+                    {str(row[0]) for row in indexes},
+                    {str(row[0]): str(row[1]) for row in media_columns},
+                    {str(row[0]): str(row[1]) for row in source_columns},
+                )
+        finally:
+            await engine.dispose()
+
+    indexes, media_columns, source_columns = asyncio.run(inspect())
+    assert "ix_media_objects_tree_id_person_id_role_status" in indexes
+    assert "ix_media_objects_storage_key" in indexes
+    assert "ix_source_citations_tree_id" in indexes
+    assert "ix_source_citations_person_id" in indexes
+    assert media_columns["id"] == "uuid"
+    assert media_columns["size_bytes"] == "bigint"
+    assert media_columns["created_at"] == "timestamp with time zone"
+    assert media_columns["uploaded_at"] == "timestamp with time zone"
+    assert media_columns["status"] == "character varying"
+    assert source_columns["url"] == "text"
+    assert source_columns["citation_text"] == "text"
+    assert source_columns["created_at"] == "timestamp with time zone"
+    assert source_columns["updated_at"] == "timestamp with time zone"

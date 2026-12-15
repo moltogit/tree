@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
 import pytest
@@ -19,6 +20,8 @@ from tree_app.application.dto import (
     DeleteLinkResult,
     DeletePersonResult,
     LinkView,
+    MediaContentResult,
+    MediaUploadTicketResult,
     QuickCreateResult,
     RestoreSnapshotResult,
     SharedTreeResult,
@@ -32,9 +35,13 @@ from tree_app.application.link_ids import (
 )
 from tree_app.application.services.readiness import ReadinessService
 from tree_app.domain import (
+    ConflictError,
     ForbiddenError,
     FuzzyDate,
     Gender,
+    MediaObject,
+    MediaRole,
+    MediaStatus,
     NotFoundError,
     Person,
     Point,
@@ -44,11 +51,18 @@ from tree_app.domain import (
     ShareRevokedError,
     ShareRole,
     Snapshot,
+    SourceCitation,
     Tree,
     Union,
     ValidationError,
+    sanitize_filename,
 )
 from tree_app.domain.security import LivingPersonRedactionPolicy
+from tree_app.domain.sources import (
+    default_role_for_content_type,
+    validate_media_content_type,
+    validate_media_size,
+)
 from tree_app.domain.value_objects.readiness import CheckState
 from tree_app.infrastructure.auth.tokens import generate_share_token
 from tree_app.infrastructure.config import Settings
@@ -729,6 +743,333 @@ class FakeSnapshotService:
         )
 
 
+class FakeMediaService:
+    """In-memory MediaService fake for HTTP contract and Schemathesis tests."""
+
+    def __init__(
+        self, tree_service: FakeTreeService, *, strict: bool = False
+    ) -> None:
+        self.tree_service = tree_service
+        self.strict = strict
+        self.media_by_id: dict[UUID, MediaObject] = {}
+        self.objects: dict[str, bytes] = {}
+        self.allowed_types = [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/gif",
+            "application/pdf",
+        ]
+        self.max_bytes = 26214400
+        self.errors: dict[str, Exception] = {}
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def _record(self, method: str, **kwargs: Any) -> None:
+        self.calls.append((method, kwargs))
+        error = self.errors.get(method)
+        if error is not None:
+            raise error
+
+    def seed_media(
+        self,
+        tree_id: UUID,
+        *,
+        media_id: UUID | None = None,
+        person_id: UUID | None = None,
+        role: MediaRole = MediaRole.AVATAR,
+        filename: str = "foto.png",
+        content_type: str = "image/png",
+        size_bytes: int = 4,
+        status: MediaStatus = MediaStatus.READY,
+        content: bytes = b"data",
+        created_at: datetime = NOW,
+    ) -> MediaObject:
+        identifier = media_id or uuid4()
+        media = MediaObject(
+            id=identifier,
+            tree_id=tree_id,
+            person_id=person_id,
+            role=role,
+            filename=filename,
+            content_type=content_type,
+            size_bytes=size_bytes,
+            storage_key=f"trees/{tree_id}/media/{identifier}/{filename}",
+            status=status,
+            created_at=created_at,
+            uploaded_at=created_at if status is MediaStatus.READY else None,
+        )
+        self.media_by_id[identifier] = media
+        if status is MediaStatus.READY:
+            self.objects[media.storage_key] = content
+        return media
+
+    def put_object(self, media_id: UUID, content: bytes = b"data") -> None:
+        media = self.media_by_id[media_id]
+        self.objects[media.storage_key] = content
+
+    async def create_upload_ticket(
+        self,
+        tree_id: UUID,
+        *,
+        filename: str,
+        content_type: str,
+        size_bytes: int,
+        person_id: UUID | None = None,
+        role: MediaRole | str | None = None,
+    ) -> MediaUploadTicketResult:
+        self._record(
+            "create_upload_ticket",
+            tree_id=tree_id,
+            filename=filename,
+            content_type=content_type,
+            size_bytes=size_bytes,
+            person_id=person_id,
+            role=role,
+        )
+        await self.tree_service.get_tree(tree_id)
+        if self.strict:
+            safe_name = sanitize_filename(filename)
+            normalized_type = validate_media_content_type(
+                content_type, allowed_types=self.allowed_types
+            )
+            validated_size = validate_media_size(
+                size_bytes, max_bytes=self.max_bytes
+            )
+        else:
+            try:
+                safe_name = sanitize_filename(filename)
+            except ValidationError:
+                safe_name = "archivo"
+            safe_name = safe_name[:300]
+            normalized_type = (
+                content_type.strip().lower()[:120] or "application/octet-stream"
+            )
+            validated_size = max(size_bytes, 0)
+        resolved_role = (
+            default_role_for_content_type(normalized_type)
+            if role is None
+            else MediaRole(role)
+        )
+        media = self.seed_media(
+            tree_id,
+            person_id=person_id,
+            role=resolved_role,
+            filename=safe_name,
+            content_type=normalized_type,
+            size_bytes=validated_size,
+            status=MediaStatus.PENDING,
+            created_at=datetime.now(UTC),
+        )
+        expires_at = datetime.now(UTC) + timedelta(seconds=900)
+        return MediaUploadTicketResult(
+            media_id=media.id,
+            upload_url=(
+                f"http://localhost:9000/tree-media/{quote(media.storage_key, safe='/')}"
+                "?X-Amz-Expires=900&X-Amz-Signature=fake"
+            ),
+            method="PUT",
+            headers={"Content-Type": normalized_type},
+            expires_at=expires_at,
+        )
+
+    async def complete_upload(
+        self,
+        tree_id: UUID,
+        media_id: UUID,
+        *,
+        person_id: Any = None,
+        role: Any = None,
+    ) -> MediaObject:
+        self._record(
+            "complete_upload",
+            tree_id=tree_id,
+            media_id=media_id,
+            person_id=person_id,
+            role=role,
+        )
+        await self.tree_service.get_tree(tree_id)
+        media = self.media_by_id.get(media_id)
+        if media is None or media.tree_id != tree_id:
+            raise NotFoundError("Media not found", code="media_not_found")
+        if (
+            media.status is not MediaStatus.READY
+            and media.storage_key not in self.objects
+        ):
+            raise ConflictError(
+                "Media object has not been uploaded",
+                code="media_not_uploaded",
+            )
+        target_person = media.person_id if person_id is None else person_id
+        target_role = media.role if role is None else MediaRole(role)
+        updated = MediaObject(
+            id=media.id,
+            tree_id=media.tree_id,
+            person_id=target_person,
+            role=target_role,
+            filename=media.filename,
+            content_type=media.content_type,
+            size_bytes=media.size_bytes,
+            storage_key=media.storage_key,
+            status=MediaStatus.READY,
+            created_at=media.created_at,
+            uploaded_at=media.uploaded_at or datetime.now(UTC),
+        )
+        self.media_by_id[media_id] = updated
+        return updated
+
+    async def list_media(
+        self, tree_id: UUID, person_id: UUID | None = None
+    ) -> list[MediaObject]:
+        self._record("list_media", tree_id=tree_id, person_id=person_id)
+        await self.tree_service.get_tree(tree_id)
+        items = [
+            media
+            for media in self.media_by_id.values()
+            if media.tree_id == tree_id
+            and media.status is MediaStatus.READY
+            and (person_id is None or media.person_id == person_id)
+        ]
+        return sorted(
+            items,
+            key=lambda item: (item.created_at, str(item.id)),
+            reverse=True,
+        )
+
+    async def get_media_content(self, media_id: UUID) -> MediaContentResult:
+        self._record("get_media_content", media_id=media_id)
+        media = self.media_by_id.get(media_id)
+        if media is None:
+            media = MediaObject(
+                id=media_id,
+                tree_id=next(iter(self.tree_service.trees), uuid4()),
+                person_id=None,
+                role=MediaRole.OTHER,
+                filename="media.bin",
+                content_type="application/octet-stream",
+                size_bytes=17,
+                storage_key=f"trees/fake/media/{media_id}/media.bin",
+                status=MediaStatus.READY,
+                created_at=NOW,
+                uploaded_at=NOW,
+            )
+            return MediaContentResult(media=media, content=b"fake-media-content")
+        if media.status is not MediaStatus.READY:
+            raise NotFoundError("Media not found", code="media_not_found")
+        content = self.objects.get(media.storage_key, b"fake-media-content")
+        return MediaContentResult(media=media, content=content)
+
+
+class FakeSourceService:
+    """In-memory SourceService fake for HTTP contract and Schemathesis tests."""
+
+    def __init__(self, tree_service: FakeTreeService) -> None:
+        self.tree_service = tree_service
+        self.sources: dict[UUID, SourceCitation] = {}
+        self.errors: dict[str, Exception] = {}
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def _record(self, method: str, **kwargs: Any) -> None:
+        self.calls.append((method, kwargs))
+        error = self.errors.get(method)
+        if error is not None:
+            raise error
+
+    def seed_source(
+        self,
+        tree_id: UUID,
+        *,
+        source_id: UUID | None = None,
+        person_id: UUID | None = None,
+        media_object_id: UUID | None = None,
+        title: str = "Acta",
+        url: str | None = None,
+        citation_text: str | None = None,
+        created_at: datetime = NOW,
+    ) -> SourceCitation:
+        source = SourceCitation.create(
+            tree_id,
+            source_id=source_id,
+            person_id=person_id,
+            media_object_id=media_object_id,
+            title=title,
+            url=url,
+            citation_text=citation_text,
+            now=created_at,
+        )
+        self.sources[source.id] = source
+        return source
+
+    async def create_source(
+        self,
+        tree_id: UUID,
+        *,
+        title: str,
+        person_id: UUID | None = None,
+        media_object_id: UUID | None = None,
+        url: str | None = None,
+        citation_text: str | None = None,
+    ) -> SourceCitation:
+        self._record(
+            "create_source",
+            tree_id=tree_id,
+            title=title,
+            person_id=person_id,
+            media_object_id=media_object_id,
+            url=url,
+            citation_text=citation_text,
+        )
+        await self.tree_service.get_tree(tree_id)
+        try:
+            return self.seed_source(
+                tree_id,
+                person_id=person_id,
+                media_object_id=media_object_id,
+                title=title,
+                url=url,
+                citation_text=citation_text,
+                created_at=datetime.now(UTC),
+            )
+        except ValidationError:
+            safe_title = title.strip()[:300] or "Sin título"
+            return self.seed_source(
+                tree_id,
+                person_id=person_id,
+                media_object_id=media_object_id,
+                title=safe_title,
+                url=None,
+                citation_text=(
+                    citation_text[:5000]
+                    if isinstance(citation_text, str)
+                    else None
+                ),
+                created_at=datetime.now(UTC),
+            )
+
+    async def list_sources(
+        self, tree_id: UUID, person_id: UUID | None = None
+    ) -> list[SourceCitation]:
+        self._record("list_sources", tree_id=tree_id, person_id=person_id)
+        await self.tree_service.get_tree(tree_id)
+        items = [
+            source
+            for source in self.sources.values()
+            if source.tree_id == tree_id
+            and (person_id is None or source.person_id == person_id)
+        ]
+        return sorted(
+            items,
+            key=lambda item: (item.created_at, str(item.id)),
+            reverse=True,
+        )
+
+    async def delete_source(self, source_id: UUID) -> UUID:
+        self._record("delete_source", source_id=source_id)
+        source = self.sources.pop(source_id, None)
+        if source is None:
+            raise NotFoundError("Source not found", code="source_not_found")
+        return source_id
+
+
 @pytest.fixture(scope="session")
 def contract_doc() -> dict[str, Any]:
     contract_path = Path(__file__).resolve().parents[3] / "contracts" / "openapi.yaml"
@@ -755,16 +1096,30 @@ def fake_snapshot_service(
 
 
 @pytest.fixture
+def fake_media_service(fake_service: FakeTreeService) -> FakeMediaService:
+    return FakeMediaService(fake_service)
+
+
+@pytest.fixture
+def fake_source_service(fake_service: FakeTreeService) -> FakeSourceService:
+    return FakeSourceService(fake_service)
+
+
+@pytest.fixture
 def app_factory(
     fake_service: FakeTreeService,
     fake_share_service: FakeShareService,
     fake_snapshot_service: FakeSnapshotService,
+    fake_media_service: FakeMediaService,
+    fake_source_service: FakeSourceService,
 ) -> Callable[..., FastAPI]:
     def _factory(
         *,
         tree_service: FakeTreeService | None = None,
         share_service: FakeShareService | None = None,
         snapshot_service: FakeSnapshotService | None = None,
+        media_service: FakeMediaService | None = None,
+        source_service: FakeSourceService | None = None,
         readiness: bool = True,
         **settings_overrides: Any,
     ) -> FastAPI:
@@ -784,12 +1139,26 @@ def app_factory(
             resolved_snapshot = fake_snapshot_service
         else:
             resolved_snapshot = FakeSnapshotService(resolved_tree)
+        if media_service is not None:
+            resolved_media = media_service
+        elif resolved_tree is fake_service:
+            resolved_media = fake_media_service
+        else:
+            resolved_media = FakeMediaService(resolved_tree)
+        if source_service is not None:
+            resolved_source = source_service
+        elif resolved_tree is fake_service:
+            resolved_source = fake_source_service
+        else:
+            resolved_source = FakeSourceService(resolved_tree)
         return create_app(
             settings=Settings(_env_file=None, **settings_overrides),
             readiness_service=ReadinessService(checkers),
             tree_service=resolved_tree,
             share_service=resolved_share,
             snapshot_service=resolved_snapshot,
+            media_service=resolved_media,
+            source_service=resolved_source,
         )
 
     return _factory

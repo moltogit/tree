@@ -7,6 +7,7 @@ from tree_app.application.dto import (
     DeleteLinkResult,
     DeletePersonResult,
     LinkView,
+    MediaUploadTicketResult,
     QuickCreateResult,
     RestoreSnapshotResult,
     SharedTreeResult,
@@ -18,6 +19,8 @@ from tree_app.domain.entities.person import Person as DomainPerson
 from tree_app.domain.entities.tree import Tree as DomainTree
 from tree_app.domain.entities.union import Union as DomainUnion
 from tree_app.domain.security import ShareLink as DomainShareLink
+from tree_app.domain.sources import MediaObject as DomainMediaObject
+from tree_app.domain.sources import SourceCitation as DomainSourceCitation
 from tree_app.domain.value_objects.fuzzy_date import FuzzyDate as DomainFuzzyDate
 from tree_app.domain.value_objects.person_values import (
     Gender as DomainGender,
@@ -37,6 +40,9 @@ from tree_app.infrastructure.http.schemas import (
     Gender,
     Link,
     LinkKind,
+    MediaObject,
+    MediaRole,
+    MediaUploadTicket,
     Person,
     Point,
     QuickCreatePersonResponse,
@@ -46,6 +52,7 @@ from tree_app.infrastructure.http.schemas import (
     ShareLink,
     ShareRole,
     Snapshot,
+    SourceCitation,
     SubgraphResponse,
     Tree,
     UndoAction,
@@ -306,4 +313,51 @@ def restore_snapshot_response(
         snapshot_id=result.snapshot_id,
         restored_at=result.restored_at,
         backup_snapshot_id=result.backup_snapshot_id,
+    )
+
+
+def media_object_to_schema(
+    media: DomainMediaObject, settings: Settings
+) -> MediaObject:
+    """Convert a domain MediaObject into its contract schema."""
+    return MediaObject(
+        id=media.id,
+        tree_id=media.tree_id,
+        person_id=media.person_id,
+        role=MediaRole(media.role.value),
+        filename=media.filename,
+        content_type=media.content_type,
+        size_bytes=media.size_bytes,
+        created_at=media.created_at,
+        content_url=media.content_url(settings.api_prefix),
+    )
+
+
+def media_upload_ticket_to_schema(
+    result: MediaUploadTicketResult,
+) -> MediaUploadTicket:
+    """Convert a presigned upload ticket DTO into its contract schema."""
+    return MediaUploadTicket(
+        media_id=result.media_id,
+        upload_url=result.upload_url,
+        method=result.method,
+        headers=result.headers,
+        expires_at=result.expires_at,
+    )
+
+
+def source_citation_to_schema(
+    source: DomainSourceCitation,
+) -> SourceCitation:
+    """Convert a domain SourceCitation into its contract schema."""
+    return SourceCitation(
+        id=source.id,
+        tree_id=source.tree_id,
+        person_id=source.person_id,
+        media_object_id=source.media_object_id,
+        title=source.title,
+        url=source.url,
+        citation_text=source.citation_text,
+        created_at=source.created_at,
+        updated_at=source.updated_at,
     )

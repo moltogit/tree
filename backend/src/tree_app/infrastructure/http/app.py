@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from tree_app import __version__
+from tree_app.application.ports.storage import MediaStoragePort
 from tree_app.application.services.graph_service import TreeService
 from tree_app.application.services.readiness import ReadinessService
 from tree_app.infrastructure.auth.service import ShareService
@@ -26,13 +27,17 @@ from tree_app.infrastructure.http.middleware import (
 )
 from tree_app.infrastructure.http.routes.health import router as health_router
 from tree_app.infrastructure.http.routes.links import router as links_router
+from tree_app.infrastructure.http.routes.media import router as media_router
 from tree_app.infrastructure.http.routes.persons import router as persons_router
 from tree_app.infrastructure.http.routes.sharing import router as sharing_router
 from tree_app.infrastructure.http.routes.snapshots import router as snapshots_router
+from tree_app.infrastructure.http.routes.sources import router as sources_router
 from tree_app.infrastructure.http.routes.trees import router as trees_router
 from tree_app.infrastructure.http.routes.undo import router as undo_router
 from tree_app.infrastructure.logging import configure_logging
 from tree_app.infrastructure.readiness import build_readiness_service
+from tree_app.infrastructure.storage.service import MediaService
+from tree_app.infrastructure.storage.sources import SourceService
 
 
 def _normalize_prefix(prefix: str) -> str:
@@ -61,6 +66,9 @@ def create_app(
     tree_service: TreeService | None = None,
     share_service: ShareService | None = None,
     snapshot_service: SnapshotService | None = None,
+    media_service: MediaService | None = None,
+    source_service: SourceService | None = None,
+    storage: MediaStoragePort | None = None,
 ) -> FastAPI:
     """Create and wire the Tree FastAPI application without connecting to dependencies."""
     resolved_settings = settings if settings is not None else get_settings()
@@ -93,10 +101,30 @@ def create_app(
     resolved_snapshot_service: SnapshotService | None = snapshot_service
     if resolved_snapshot_service is None and resources is not None:
         resolved_snapshot_service = resources.snapshot_service
+    resolved_storage: MediaStoragePort | None = (
+        storage if storage is not None else (resources.storage if resources is not None else None)
+    )
+    resolved_media_service: MediaService | None = media_service
+    if resolved_media_service is None and resources is not None:
+        if storage is not None and storage is not resources.storage:
+            resolved_media_service = MediaService(
+                resources.session_factory,
+                storage,
+                resources.tree_service,
+                resolved_settings,
+            )
+        else:
+            resolved_media_service = resources.media_service
+    resolved_source_service: SourceService | None = source_service
+    if resolved_source_service is None and resources is not None:
+        resolved_source_service = resources.source_service
     app.state.database_resources = resources
     app.state.tree_service = resolved_tree_service
     app.state.share_service = resolved_share_service
     app.state.snapshot_service = resolved_snapshot_service
+    app.state.storage = resolved_storage
+    app.state.media_service = resolved_media_service
+    app.state.source_service = resolved_source_service
 
     app.add_middleware(
         CORSMiddleware,
@@ -119,4 +147,6 @@ def create_app(
     app.include_router(undo_router, prefix=prefix)
     app.include_router(sharing_router, prefix=prefix)
     app.include_router(snapshots_router, prefix=prefix)
+    app.include_router(media_router, prefix=prefix)
+    app.include_router(sources_router, prefix=prefix)
     return app

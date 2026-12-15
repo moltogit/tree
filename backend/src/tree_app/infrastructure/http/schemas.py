@@ -446,4 +446,119 @@ class RestoreSnapshotResponse(BaseModel):
     backup_snapshot_id: UUID | None
 
 
+class MediaRole(StrEnum):
+    """Media role contract values."""
+
+    AVATAR = "avatar"
+    DOCUMENT = "document"
+    OTHER = "other"
+
+
+class MediaObject(BaseModel):
+    """MediaObject contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    tree_id: UUID
+    person_id: UUID | None
+    role: MediaRole
+    filename: str = Field(max_length=300)
+    content_type: str
+    size_bytes: int = Field(ge=0)
+    created_at: datetime
+    content_url: str
+
+
+class MediaUploadRequest(BaseModel):
+    """MediaUploadRequest contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str = Field(min_length=1, max_length=300)
+    content_type: str = Field(min_length=1, max_length=120)
+    size_bytes: int = Field(ge=1)
+    person_id: UUID | None = None
+    role: MediaRole | None = None
+
+
+class MediaUploadTicket(BaseModel):
+    """MediaUploadTicket contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    media_id: UUID
+    upload_url: str
+    method: Literal["PUT"] = "PUT"
+    headers: dict[str, str]
+    expires_at: datetime
+
+
+class CompleteMediaUploadRequest(BaseModel):
+    """CompleteMediaUploadRequest contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    person_id: UUID | None = None
+    role: MediaRole | None = None
+
+    @model_validator(mode="after")
+    def _reject_null_role(self) -> CompleteMediaUploadRequest:
+        if "role" in self.model_fields_set and self.role is None:
+            raise ValueError("role must not be null")
+        return self
+
+
+class MediaListResponse(BaseModel):
+    """MediaListResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    media: list[MediaObject]
+
+
+class SourceCitation(BaseModel):
+    """SourceCitation contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    tree_id: UUID
+    person_id: UUID | None
+    media_object_id: UUID | None
+    title: str = Field(max_length=300)
+    url: str | None
+    citation_text: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class CreateSourceCitationRequest(BaseModel):
+    """CreateSourceCitationRequest contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    person_id: UUID | None = None
+    media_object_id: UUID | None = None
+    title: str = Field(min_length=1, max_length=300)
+    url: str | None = None
+    citation_text: str | None = Field(default=None, max_length=5000)
+
+
+class SourceCitationListResponse(BaseModel):
+    """SourceCitationListResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sources: list[SourceCitation]
+
+
+class DeleteSourceResponse(BaseModel):
+    """DeleteSourceResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    deleted_source_id: UUID
+
+
 CreateTreeResponse.model_rebuild()
