@@ -1,0 +1,78 @@
+"""Application DTOs returned by the graph use cases."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from uuid import UUID
+
+from tree_app.domain.entities.person import Person
+from tree_app.domain.entities.tree import Tree
+from tree_app.domain.entities.union import Union
+
+
+@dataclass(frozen=True, slots=True)
+class LinkView:
+    """Opaque, deterministic representation of a relationship link."""
+
+    id: str
+    tree_id: UUID
+    kind: str
+    source_person_id: UUID
+    target_person_id: UUID
+    union_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class SubgraphView:
+    """A slice of a tree ready to be rendered by the canvas."""
+
+    tree: Tree
+    persons: list[Person]
+    unions: list[Union]
+    links: list[LinkView]
+
+
+@dataclass(frozen=True, slots=True)
+class CreateTreeResult:
+    tree: Tree
+    root_person: Person | None
+
+
+@dataclass(frozen=True, slots=True)
+class QuickCreateResult:
+    person: Person
+    links: list[LinkView]
+    union: Union | None
+    undo_token: str
+
+
+@dataclass(frozen=True, slots=True)
+class UpdatePersonResult:
+    person: Person
+    undo_token: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class DeletePersonResult:
+    deleted_person_id: UUID
+    undo_token: str
+
+
+@dataclass(frozen=True, slots=True)
+class CreateLinkResult:
+    link: LinkView
+    union: Union | None
+    undo_token: str
+
+
+@dataclass(frozen=True, slots=True)
+class DeleteLinkResult:
+    deleted_link_id: str
+    undo_token: str
+
+
+@dataclass(frozen=True, slots=True)
+class UndoResult:
+    undone: bool
+    action: str
+    tree_id: UUID
