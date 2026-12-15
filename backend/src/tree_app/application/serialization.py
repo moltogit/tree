@@ -14,6 +14,7 @@ from tree_app.domain.value_objects.fuzzy_date import (
     FuzzyDateQualifier,
 )
 from tree_app.domain.value_objects.person_values import Gender, Point
+from tree_app.domain.versioning import TreeSnapshotPayload
 
 
 def _as_mapping(value: object, label: str) -> dict[str, object]:
@@ -224,3 +225,28 @@ def union_list_from_payload(value: object) -> list[Union]:
     if not isinstance(value, list):
         raise ValidationError("unions snapshot must be a list")
     return [union_from_payload(item) for item in value]
+
+
+def tree_snapshot_to_payload(payload: TreeSnapshotPayload) -> dict[str, object]:
+    """Serialize a validated tree memento into a JSONB-friendly object."""
+    return {
+        "version": 1,
+        "tree_id": str(payload.tree_id),
+        "persons": [person_to_payload(person) for person in payload.persons],
+        "unions": [union_to_payload(union) for union in payload.unions],
+    }
+
+
+def tree_snapshot_from_payload(value: object) -> TreeSnapshotPayload:
+    """Decode and validate a persisted tree snapshot payload."""
+    data = _as_mapping(value, "TreeSnapshot")
+    tree_id = _as_uuid(data, "tree_id", "TreeSnapshot")
+    persons_raw = data.get("persons")
+    if not isinstance(persons_raw, list):
+        raise ValidationError("TreeSnapshot.persons must be a list")
+    unions_raw = data.get("unions")
+    if not isinstance(unions_raw, list):
+        raise ValidationError("TreeSnapshot.unions must be a list")
+    persons = [person_from_payload(item) for item in persons_raw]
+    unions = [union_from_payload(item) for item in unions_raw]
+    return TreeSnapshotPayload(tree_id=tree_id, persons=persons, unions=unions)

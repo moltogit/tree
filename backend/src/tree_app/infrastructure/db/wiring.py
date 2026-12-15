@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -12,7 +13,11 @@ from tree_app.infrastructure.db.session import (
     create_async_engine_from_settings,
     create_session_factory,
 )
+from tree_app.infrastructure.db.snapshots.service import SnapshotService
 from tree_app.infrastructure.db.uow import SqlAlchemyUnitOfWorkFactory
+
+if TYPE_CHECKING:
+    from tree_app.infrastructure.auth.service import ShareService
 
 
 @dataclass(slots=True)
@@ -22,19 +27,33 @@ class DatabaseResources:
     engine: AsyncEngine
     session_factory: async_sessionmaker[AsyncSession]
     tree_service: TreeService
+    share_service: ShareService
+    snapshot_service: SnapshotService
 
     async def dispose(self) -> None:
         await self.engine.dispose()
 
 
 def build_database_resources(settings: Settings) -> DatabaseResources:
-    """Construct lazy database resources without opening a connection."""
+    """Construct lazy database resources without opening a connection.
+
+    W2-M4 (GEDCOM import) can create an automatic pre-import snapshot via
+    ``resources.snapshot_service.create_snapshot(tree_id, reason="gedcom_import")``
+    before mutating the tree, using the same session/transaction boundaries
+    exposed by this resource bundle.
+    """
+    from tree_app.infrastructure.auth.service import ShareService
+
     engine = create_async_engine_from_settings(settings)
     session_factory = create_session_factory(engine)
     uow_factory = SqlAlchemyUnitOfWorkFactory(session_factory)
     tree_service = TreeService(uow_factory)
+    share_service = ShareService(session_factory, tree_service, settings)
+    snapshot_service = SnapshotService(session_factory, tree_service)
     return DatabaseResources(
         engine=engine,
         session_factory=session_factory,
         tree_service=tree_service,
+        share_service=share_service,
+        snapshot_service=snapshot_service,
     )

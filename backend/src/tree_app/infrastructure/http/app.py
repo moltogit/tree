@@ -13,6 +13,7 @@ from tree_app.application.services.graph_service import TreeService
 from tree_app.application.services.readiness import ReadinessService
 from tree_app.infrastructure.auth.service import ShareService
 from tree_app.infrastructure.config import Settings, get_settings
+from tree_app.infrastructure.db.snapshots.service import SnapshotService
 from tree_app.infrastructure.db.wiring import (
     DatabaseResources,
     build_database_resources,
@@ -27,6 +28,7 @@ from tree_app.infrastructure.http.routes.health import router as health_router
 from tree_app.infrastructure.http.routes.links import router as links_router
 from tree_app.infrastructure.http.routes.persons import router as persons_router
 from tree_app.infrastructure.http.routes.sharing import router as sharing_router
+from tree_app.infrastructure.http.routes.snapshots import router as snapshots_router
 from tree_app.infrastructure.http.routes.trees import router as trees_router
 from tree_app.infrastructure.http.routes.undo import router as undo_router
 from tree_app.infrastructure.logging import configure_logging
@@ -58,6 +60,7 @@ def create_app(
     readiness_service: ReadinessService | None = None,
     tree_service: TreeService | None = None,
     share_service: ShareService | None = None,
+    snapshot_service: SnapshotService | None = None,
 ) -> FastAPI:
     """Create and wire the Tree FastAPI application without connecting to dependencies."""
     resolved_settings = settings if settings is not None else get_settings()
@@ -86,14 +89,14 @@ def create_app(
         resolved_tree_service = resources.tree_service
     resolved_share_service: ShareService | None = share_service
     if resolved_share_service is None and resources is not None:
-        resolved_share_service = ShareService(
-            resources.session_factory,
-            resources.tree_service,
-            resolved_settings,
-        )
+        resolved_share_service = resources.share_service
+    resolved_snapshot_service: SnapshotService | None = snapshot_service
+    if resolved_snapshot_service is None and resources is not None:
+        resolved_snapshot_service = resources.snapshot_service
     app.state.database_resources = resources
     app.state.tree_service = resolved_tree_service
     app.state.share_service = resolved_share_service
+    app.state.snapshot_service = resolved_snapshot_service
 
     app.add_middleware(
         CORSMiddleware,
@@ -115,4 +118,5 @@ def create_app(
     app.include_router(links_router, prefix=prefix)
     app.include_router(undo_router, prefix=prefix)
     app.include_router(sharing_router, prefix=prefix)
+    app.include_router(snapshots_router, prefix=prefix)
     return app

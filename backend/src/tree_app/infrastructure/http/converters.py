@@ -8,6 +8,7 @@ from tree_app.application.dto import (
     DeletePersonResult,
     LinkView,
     QuickCreateResult,
+    RestoreSnapshotResult,
     SharedTreeResult,
     SubgraphView,
     UndoResult,
@@ -24,6 +25,7 @@ from tree_app.domain.value_objects.person_values import (
 from tree_app.domain.value_objects.person_values import (
     Point as DomainPoint,
 )
+from tree_app.domain.versioning import Snapshot as DomainSnapshot
 from tree_app.infrastructure.config import Settings
 from tree_app.infrastructure.http.schemas import (
     CreateLinkResponse,
@@ -38,10 +40,12 @@ from tree_app.infrastructure.http.schemas import (
     Person,
     Point,
     QuickCreatePersonResponse,
+    RestoreSnapshotResponse,
     SharedPrivacyPolicy,
     SharedTreeResponse,
     ShareLink,
     ShareRole,
+    Snapshot,
     SubgraphResponse,
     Tree,
     UndoAction,
@@ -278,4 +282,28 @@ def undo_response(result: UndoResult) -> UndoResponse:
         undone=result.undone,
         action=UndoAction(result.action),
         tree_id=result.tree_id,
+    )
+
+
+def snapshot_to_schema(snapshot: DomainSnapshot) -> Snapshot:
+    """Convert a domain Snapshot into its contract schema."""
+    return Snapshot(
+        id=snapshot.id,
+        tree_id=snapshot.tree_id,
+        label=snapshot.label,
+        reason=snapshot.reason,
+        created_at=snapshot.created_at,
+        person_count=snapshot.person_count,
+        union_count=snapshot.union_count,
+    )
+
+
+def restore_snapshot_response(
+    result: RestoreSnapshotResult,
+) -> RestoreSnapshotResponse:
+    """Build a restore-snapshot HTTP response."""
+    return RestoreSnapshotResponse(
+        snapshot_id=result.snapshot_id,
+        restored_at=result.restored_at,
+        backup_snapshot_id=result.backup_snapshot_id,
     )

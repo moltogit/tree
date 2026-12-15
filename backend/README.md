@@ -32,6 +32,23 @@ uv run lint-imports
 uv run pytest
 ```
 
+## Snapshots (W2-M2)
+
+- `GET /api/v1/trees/{tree_id}/snapshots` — lista snapshots (más recientes primero).
+- `POST /api/v1/trees/{tree_id}/snapshots` — crea un snapshot manual (`label`/`reason` opcionales).
+- `POST /api/v1/trees/{tree_id}/snapshots/{snapshot_id}/restore` — restaura el árbol de forma
+  atómica y crea automáticamente un snapshot de respaldo (`reason="pre_restore"`), limpiando
+  `undo_entries` y conservando `share_links`.
+
+Para integraciones futuras (W2-M4 GEDCOM import), usar el servicio expuesto por
+`DatabaseResources` antes de mutar el grafo:
+
+```python
+backup = await resources.snapshot_service.create_snapshot(
+    tree_id, reason="gedcom_import", label="Antes de importar GEDCOM"
+)
+```
+
 ## Migraciones
 
 ```bash

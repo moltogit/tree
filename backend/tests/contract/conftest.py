@@ -20,6 +20,7 @@ from tree_app.application.dto import (
     DeletePersonResult,
     LinkView,
     QuickCreateResult,
+    RestoreSnapshotResult,
     SharedTreeResult,
     SubgraphView,
     UndoResult,
@@ -42,6 +43,7 @@ from tree_app.domain import (
     ShareLink,
     ShareRevokedError,
     ShareRole,
+    Snapshot,
     Tree,
     Union,
     ValidationError,
@@ -621,6 +623,112 @@ class FakeShareService:
         return await self.tree_service.undo(share.tree_id, undo_token)
 
 
+class FakeSnapshotService:
+    """In-memory SnapshotService fake for HTTP contract and Schemathesis tests."""
+
+    def __init__(self, tree_service: FakeTreeService) -> None:
+        self.tree_service = tree_service
+        self.snapshots: dict[UUID, Snapshot] = {}
+        self.errors: dict[str, Exception] = {}
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def _record(self, method: str, **kwargs: Any) -> None:
+        self.calls.append((method, kwargs))
+        error = self.errors.get(method)
+        if error is not None:
+            raise error
+
+    def seed_snapshot(
+        self,
+        tree_id: UUID,
+        *,
+        snapshot_id: UUID | None = None,
+        label: str | None = None,
+        reason: str | None = None,
+        person_count: int = 0,
+        union_count: int = 0,
+        created_at: datetime | None = None,
+    ) -> Snapshot:
+        snapshot = Snapshot.create(
+            tree_id,
+            snapshot_id=snapshot_id,
+            label=label,
+            reason=reason,
+            person_count=person_count,
+            union_count=union_count,
+            now=created_at if created_at is not None else NOW,
+        )
+        self.snapshots[snapshot.id] = snapshot
+        return snapshot
+
+    async def create_snapshot(
+        self,
+        tree_id: UUID,
+        *,
+        label: str | None = None,
+        reason: str | None = None,
+    ) -> Snapshot:
+        self._record(
+            "create_snapshot", tree_id=tree_id, label=label, reason=reason
+        )
+        await self.tree_service.get_tree(tree_id)
+        person_count = sum(
+            1
+            for person in self.tree_service.persons.values()
+            if person.tree_id == tree_id
+        )
+        union_count = sum(
+            1
+            for union in self.tree_service.unions.values()
+            if union.tree_id == tree_id
+        )
+        return self.seed_snapshot(
+            tree_id,
+            label=label,
+            reason=reason,
+            person_count=person_count,
+            union_count=union_count,
+            created_at=datetime.now(UTC),
+        )
+
+    async def list_snapshots(self, tree_id: UUID) -> list[Snapshot]:
+        self._record("list_snapshots", tree_id=tree_id)
+        await self.tree_service.get_tree(tree_id)
+        snapshots = [
+            snapshot
+            for snapshot in self.snapshots.values()
+            if snapshot.tree_id == tree_id
+        ]
+        return sorted(
+            snapshots,
+            key=lambda item: (item.created_at, str(item.id)),
+            reverse=True,
+        )
+
+    async def restore_snapshot(
+        self, tree_id: UUID, snapshot_id: UUID
+    ) -> RestoreSnapshotResult:
+        self._record(
+            "restore_snapshot", tree_id=tree_id, snapshot_id=snapshot_id
+        )
+        await self.tree_service.get_tree(tree_id)
+        snapshot = self.snapshots.get(snapshot_id)
+        if snapshot is None or snapshot.tree_id != tree_id:
+            self.seed_snapshot(tree_id, snapshot_id=snapshot_id)
+        now = datetime.now(UTC)
+        backup = self.seed_snapshot(
+            tree_id,
+            label="Antes de restaurar",
+            reason="pre_restore",
+            created_at=now,
+        )
+        return RestoreSnapshotResult(
+            snapshot_id=snapshot_id,
+            restored_at=now,
+            backup_snapshot_id=backup.id,
+        )
+
+
 @pytest.fixture(scope="session")
 def contract_doc() -> dict[str, Any]:
     contract_path = Path(__file__).resolve().parents[3] / "contracts" / "openapi.yaml"
@@ -640,14 +748,23 @@ def fake_share_service(fake_service: FakeTreeService) -> FakeShareService:
 
 
 @pytest.fixture
+def fake_snapshot_service(
+    fake_service: FakeTreeService,
+) -> FakeSnapshotService:
+    return FakeSnapshotService(fake_service)
+
+
+@pytest.fixture
 def app_factory(
     fake_service: FakeTreeService,
     fake_share_service: FakeShareService,
+    fake_snapshot_service: FakeSnapshotService,
 ) -> Callable[..., FastAPI]:
     def _factory(
         *,
         tree_service: FakeTreeService | None = None,
         share_service: FakeShareService | None = None,
+        snapshot_service: FakeSnapshotService | None = None,
         readiness: bool = True,
         **settings_overrides: Any,
     ) -> FastAPI:
@@ -661,11 +778,18 @@ def app_factory(
             resolved_share = fake_share_service
         else:
             resolved_share = FakeShareService(resolved_tree)
+        if snapshot_service is not None:
+            resolved_snapshot = snapshot_service
+        elif resolved_tree is fake_service:
+            resolved_snapshot = fake_snapshot_service
+        else:
+            resolved_snapshot = FakeSnapshotService(resolved_tree)
         return create_app(
             settings=Settings(_env_file=None, **settings_overrides),
             readiness_service=ReadinessService(checkers),
             tree_service=resolved_tree,
             share_service=resolved_share,
+            snapshot_service=resolved_snapshot,
         )
 
     return _factory

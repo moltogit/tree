@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from tree_app.domain.entities.person import Person
@@ -88,3 +89,12 @@ class SharedTreeResult:
     redacted_person_ids: list[UUID]
     role: str
     redact_living: bool
+
+
+@dataclass(frozen=True, slots=True)
+class RestoreSnapshotResult:
+    """Outcome of atomically restoring a tree from a snapshot."""
+
+    snapshot_id: UUID
+    restored_at: datetime
+    backup_snapshot_id: UUID | None
