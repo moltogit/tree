@@ -11,11 +11,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from tree_app import __version__
+from tree_app.application.ai.query_service import AiQueryService
 from tree_app.application.ports.embedding import EmbeddingPort
+from tree_app.application.ports.llm import LLMPort
 from tree_app.application.ports.storage import MediaStoragePort
 from tree_app.application.ports.vector import VectorStorePort
 from tree_app.application.services.graph_service import TreeService
 from tree_app.application.services.readiness import ReadinessService
+from tree_app.infrastructure.ai.factory import (
+    build_embedding_provider,
+    build_llm_provider,
+)
 from tree_app.infrastructure.auth.service import ShareService
 from tree_app.infrastructure.config import Settings, get_settings
 from tree_app.infrastructure.db.snapshots.service import SnapshotService
@@ -30,6 +36,7 @@ from tree_app.infrastructure.http.middleware import (
     CorrelationIdMiddleware,
     SecurityHeadersMiddleware,
 )
+from tree_app.infrastructure.http.routes.ai import router as ai_router
 from tree_app.infrastructure.http.routes.gedcom import router as gedcom_router
 from tree_app.infrastructure.http.routes.health import router as health_router
 from tree_app.infrastructure.http.routes.links import router as links_router
@@ -45,7 +52,6 @@ from tree_app.infrastructure.outbox.processor import OutboxProcessor
 from tree_app.infrastructure.readiness import build_readiness_service
 from tree_app.infrastructure.storage.service import MediaService
 from tree_app.infrastructure.storage.sources import SourceService
-from tree_app.infrastructure.vector.embeddings import build_embedding_provider
 
 logger = structlog.get_logger(__name__)
 
@@ -119,6 +125,8 @@ def create_app(
     vector_store: VectorStorePort | None = None,
     embedding_provider: EmbeddingPort | None = None,
     outbox_processor: OutboxProcessor | None = None,
+    llm_provider: LLMPort | None = None,
+    ai_query_service: AiQueryService | None = None,
 ) -> FastAPI:
     """Create and wire the Tree FastAPI application without connecting to dependencies."""
     resolved_settings = settings if settings is not None else get_settings()
@@ -193,6 +201,9 @@ def create_app(
                 effective_vector_store,
                 resolved_settings,
             )
+        resolved_llm: LLMPort = (
+            llm_provider if llm_provider is not None else resources.llm_provider
+        )
     else:
         resolved_embedding = (
             embedding_provider
@@ -201,6 +212,30 @@ def create_app(
         )
         resolved_vector_store = vector_store
         resolved_outbox_processor = outbox_processor
+        resolved_llm = (
+            llm_provider
+            if llm_provider is not None
+            else build_llm_provider(resolved_settings)
+        )
+
+    resolved_ai_query_service: AiQueryService | None = ai_query_service
+    if resolved_ai_query_service is None:
+        if (
+            resources is not None
+            and tree_service is None
+            and embedding_provider is None
+            and vector_store is None
+            and llm_provider is None
+        ):
+            resolved_ai_query_service = resources.ai_query_service
+        elif resolved_tree_service is not None and resolved_vector_store is not None:
+            resolved_ai_query_service = AiQueryService(
+                resolved_tree_service,
+                resolved_vector_store,
+                resolved_embedding,
+                resolved_llm,
+                resolved_settings,
+            )
     app.state.database_resources = resources
     app.state.tree_service = resolved_tree_service
     app.state.share_service = resolved_share_service
@@ -212,6 +247,8 @@ def create_app(
     app.state.embedding_provider = resolved_embedding
     app.state.vector_store = resolved_vector_store
     app.state.outbox_processor = resolved_outbox_processor
+    app.state.llm_provider = resolved_llm
+    app.state.ai_query_service = resolved_ai_query_service
 
     app.add_middleware(
         CORSMiddleware,
@@ -237,4 +274,5 @@ def create_app(
     app.include_router(media_router, prefix=prefix)
     app.include_router(sources_router, prefix=prefix)
     app.include_router(gedcom_router, prefix=prefix)
+    app.include_router(ai_router, prefix=prefix)
     return app

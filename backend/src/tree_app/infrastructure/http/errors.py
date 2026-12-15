@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import Any
+from urllib.parse import quote
 
 import structlog
 from fastapi import FastAPI, Request
@@ -11,6 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse, Response
 
+from tree_app.application.ports.llm import ProviderError
 from tree_app.application.ports.storage import StorageUnavailableError
 from tree_app.domain.errors import (
     AncestryCycleError,
@@ -59,6 +61,12 @@ class ApiProblem(Exception):
         self.headers = headers
 
 
+def _sanitize_instance(instance: str | None) -> str | None:
+    if instance is None:
+        return None
+    return quote(instance, safe="/:@!$&'()*+,;=-._~")
+
+
 def problem_response(
     *,
     status_code: int,
@@ -76,7 +84,7 @@ def problem_response(
         title=title,
         status=status_code,
         detail=detail,
-        instance=instance,
+        instance=_sanitize_instance(instance),
         code=code,
         errors=errors,
     )
@@ -196,6 +204,19 @@ async def storage_unavailable_handler(request: Request, exc: Exception) -> Respo
     )
 
 
+async def provider_error_handler(request: Request, exc: Exception) -> Response:
+    if not isinstance(exc, ProviderError):
+        return await unhandled_exception_handler(request, exc)
+    status_code = exc.status if 400 <= exc.status <= 599 else 503
+    return problem_response(
+        status_code=status_code,
+        title=_status_title(status_code),
+        detail=exc.message,
+        instance=request.url.path,
+        code=exc.code,
+    )
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> Response:
     logger.exception("unhandled_exception", path=request.url.path)
     return problem_response(
@@ -227,6 +248,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(ApiProblem, api_problem_handler)
     app.add_exception_handler(StorageUnavailableError, storage_unavailable_handler)
+    app.add_exception_handler(ProviderError, provider_error_handler)
     for error_type in _DOMAIN_ERROR_TYPES:
         app.add_exception_handler(error_type, domain_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)
