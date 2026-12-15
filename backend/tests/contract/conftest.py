@@ -61,6 +61,12 @@ from tree_app.domain import (
     ValidationError,
     sanitize_filename,
 )
+from tree_app.domain.analytics import (
+    KinshipResult,
+    OriginAggregateResult,
+    OriginsResult,
+    TimelineEventResult,
+)
 from tree_app.domain.security import LivingPersonRedactionPolicy
 from tree_app.domain.sources import (
     default_role_for_content_type,
@@ -1304,6 +1310,75 @@ class FakeResolutionService:
         )
 
 
+class FakeAnalyticsService:
+    """In-memory AnalyticsService fake for HTTP contract and Schemathesis."""
+
+    def __init__(self, tree_service: FakeTreeService) -> None:
+        self.tree_service = tree_service
+        self.errors: dict[str, Exception] = {}
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.person_id = uuid4()
+
+    def _record(self, method: str, **kwargs: Any) -> None:
+        self.calls.append((method, kwargs))
+        error = self.errors.get(method)
+        if error is not None:
+            raise error
+
+    async def get_kinship(
+        self, tree_id: UUID, person_a_id: UUID, person_b_id: UUID
+    ) -> KinshipResult:
+        self._record(
+            "get_kinship",
+            tree_id=tree_id,
+            person_a_id=person_a_id,
+            person_b_id=person_b_id,
+        )
+        same = person_a_id == person_b_id
+        return KinshipResult(
+            related=True,
+            relationship="misma persona" if same else "familiar (1 paso)",
+            description=(
+                "Es la misma persona"
+                if same
+                else "Ana es familiar de Beto"
+            ),
+            degree=None if same else 1,
+            path_person_ids=(
+                [person_a_id] if same else [person_a_id, person_b_id]
+            ),
+            path_link_ids=[] if same else ["link-1"],
+        )
+
+    async def get_timeline(self, tree_id: UUID) -> list[TimelineEventResult]:
+        self._record("get_timeline", tree_id=tree_id)
+        return [
+            TimelineEventResult(
+                id=f"birth:{self.person_id}",
+                person_id=self.person_id,
+                person_name="Ana",
+                type="birth",
+                date_raw="1900",
+                year=1900,
+                place="Rosario",
+                label="Nacimiento de Ana",
+            )
+        ]
+
+    async def get_origins(self, tree_id: UUID) -> OriginsResult:
+        self._record("get_origins", tree_id=tree_id)
+        return OriginsResult(
+            origins=[
+                OriginAggregateResult(
+                    place="Rosario",
+                    count=1,
+                    person_ids=[self.person_id],
+                )
+            ],
+            total_persons_with_place=1,
+        )
+
+
 @pytest.fixture(scope="session")
 def contract_doc() -> dict[str, Any]:
     contract_path = Path(__file__).resolve().parents[3] / "contracts" / "openapi.yaml"
@@ -1358,6 +1433,11 @@ def fake_resolution_service(fake_service: FakeTreeService) -> FakeResolutionServ
 
 
 @pytest.fixture
+def fake_analytics_service(fake_service: FakeTreeService) -> FakeAnalyticsService:
+    return FakeAnalyticsService(fake_service)
+
+
+@pytest.fixture
 def app_factory(
     fake_service: FakeTreeService,
     fake_share_service: FakeShareService,
@@ -1367,6 +1447,7 @@ def app_factory(
     fake_gedcom_service: FakeGedcomService,
     fake_ai_service: FakeAiQueryService,
     fake_resolution_service: FakeResolutionService,
+    fake_analytics_service: FakeAnalyticsService,
 ) -> Callable[..., FastAPI]:
     def _factory(
         *,
@@ -1378,6 +1459,7 @@ def app_factory(
         gedcom_service: FakeGedcomService | None = None,
         ai_query_service: FakeAiQueryService | None = None,
         resolution_service: FakeResolutionService | None = None,
+        analytics_service: FakeAnalyticsService | None = None,
         readiness: bool = True,
         **settings_overrides: Any,
     ) -> FastAPI:
@@ -1429,6 +1511,12 @@ def app_factory(
             resolved_resolution = fake_resolution_service
         else:
             resolved_resolution = FakeResolutionService(resolved_tree)
+        if analytics_service is not None:
+            resolved_analytics = analytics_service
+        elif resolved_tree is fake_service:
+            resolved_analytics = fake_analytics_service
+        else:
+            resolved_analytics = FakeAnalyticsService(resolved_tree)
         return create_app(
             settings=Settings(_env_file=None, **settings_overrides),
             readiness_service=ReadinessService(checkers),
@@ -1440,6 +1528,7 @@ def app_factory(
             gedcom_service=resolved_gedcom,
             ai_query_service=resolved_ai,
             resolution_service=resolved_resolution,
+            analytics_service=resolved_analytics,
         )
 
     return _factory

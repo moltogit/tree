@@ -17,6 +17,7 @@ from tree_app.application.ports.llm import LLMPort
 from tree_app.application.ports.storage import MediaStoragePort
 from tree_app.application.ports.vector import VectorStorePort
 from tree_app.application.resolution.service import ResolutionService
+from tree_app.application.services.analytics_service import AnalyticsService
 from tree_app.application.services.graph_service import TreeService
 from tree_app.application.services.readiness import ReadinessService
 from tree_app.infrastructure.ai.factory import (
@@ -38,6 +39,7 @@ from tree_app.infrastructure.http.middleware import (
     SecurityHeadersMiddleware,
 )
 from tree_app.infrastructure.http.routes.ai import router as ai_router
+from tree_app.infrastructure.http.routes.analytics import router as analytics_router
 from tree_app.infrastructure.http.routes.gedcom import router as gedcom_router
 from tree_app.infrastructure.http.routes.health import router as health_router
 from tree_app.infrastructure.http.routes.links import router as links_router
@@ -130,6 +132,7 @@ def create_app(
     llm_provider: LLMPort | None = None,
     ai_query_service: AiQueryService | None = None,
     resolution_service: ResolutionService | None = None,
+    analytics_service: AnalyticsService | None = None,
 ) -> FastAPI:
     """Create and wire the Tree FastAPI application without connecting to dependencies."""
     resolved_settings = settings if settings is not None else get_settings()
@@ -251,6 +254,11 @@ def create_app(
         resolved_resolution_service = ResolutionService(
             resolved_tree_service, resolved_snapshot_service, resolved_vector_store
         )
+    resolved_analytics_service: AnalyticsService | None = analytics_service
+    if resolved_analytics_service is None and resources is not None:
+        resolved_analytics_service = resources.analytics_service
+    if resolved_analytics_service is None and resolved_tree_service is not None:
+        resolved_analytics_service = AnalyticsService(resolved_tree_service)
     app.state.database_resources = resources
     app.state.tree_service = resolved_tree_service
     app.state.share_service = resolved_share_service
@@ -265,6 +273,7 @@ def create_app(
     app.state.llm_provider = resolved_llm
     app.state.ai_query_service = resolved_ai_query_service
     app.state.resolution_service = resolved_resolution_service
+    app.state.analytics_service = resolved_analytics_service
 
     app.add_middleware(
         CORSMiddleware,
@@ -292,4 +301,5 @@ def create_app(
     app.include_router(gedcom_router, prefix=prefix)
     app.include_router(ai_router, prefix=prefix)
     app.include_router(resolution_router, prefix=prefix)
+    app.include_router(analytics_router, prefix=prefix)
     return app

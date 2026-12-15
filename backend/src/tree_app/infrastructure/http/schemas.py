@@ -679,4 +679,68 @@ class MergePersonsResponse(BaseModel):
     dry_run: bool
 
 
+class KinshipResponse(BaseModel):
+    """KinshipResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    person_a_id: UUID
+    person_b_id: UUID
+    related: bool
+    relationship: str = Field(max_length=120)
+    description: str = Field(max_length=300)
+    degree: int | None = Field(default=None, ge=1)
+    path_person_ids: list[UUID]
+    path_link_ids: list[str]
+
+
+class TimelineEventType(StrEnum):
+    """TimelineEvent type contract values."""
+
+    BIRTH = "birth"
+    DEATH = "death"
+
+
+class TimelineEvent(BaseModel):
+    """TimelineEvent contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    person_id: UUID | None
+    person_name: str
+    type: TimelineEventType
+    date_raw: str
+    year: int | None
+    place: str | None
+    label: str
+
+
+class TimelineResponse(BaseModel):
+    """TimelineResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    events: list[TimelineEvent]
+
+
+class OriginAggregate(BaseModel):
+    """OriginAggregate contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    place: str
+    count: int = Field(ge=1)
+    person_ids: list[UUID]
+
+
+class OriginsResponse(BaseModel):
+    """OriginsResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    origins: list[OriginAggregate]
+    total_persons_with_place: int = Field(ge=0)
+
+
 CreateTreeResponse.model_rebuild()

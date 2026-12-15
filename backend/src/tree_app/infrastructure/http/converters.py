@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from tree_app.application.dto import (
     CreateLinkResult,
     DeleteLinkResult,
@@ -18,6 +20,12 @@ from tree_app.application.dto import (
     SubgraphView,
     UndoResult,
     UpdatePersonResult,
+)
+from tree_app.domain.analytics import (
+    KinshipResult,
+    OriginAggregateResult,
+    OriginsResult,
+    TimelineEventResult,
 )
 from tree_app.domain.entities.person import Person as DomainPerson
 from tree_app.domain.entities.tree import Tree as DomainTree
@@ -45,6 +53,7 @@ from tree_app.infrastructure.http.schemas import (
     GedcomImportResponse,
     GedcomVersion,
     Gender,
+    KinshipResponse,
     Link,
     LinkKind,
     MediaObject,
@@ -53,6 +62,8 @@ from tree_app.infrastructure.http.schemas import (
     MergeCandidate,
     MergeConfidence,
     MergePersonsResponse,
+    OriginAggregate,
+    OriginsResponse,
     Person,
     Point,
     QuickCreatePersonResponse,
@@ -65,6 +76,9 @@ from tree_app.infrastructure.http.schemas import (
     Snapshot,
     SourceCitation,
     SubgraphResponse,
+    TimelineEvent,
+    TimelineEventType,
+    TimelineResponse,
     Tree,
     UndoAction,
     UndoResponse,
@@ -433,4 +447,58 @@ def merge_persons_response(
         undo_token=result.undo_token,
         moved_links=result.moved_links,
         dry_run=result.dry_run,
+    )
+
+
+def kinship_response(
+    person_a_id: UUID, person_b_id: UUID, result: KinshipResult
+) -> KinshipResponse:
+    """Build the kinship HTTP response echoing the queried person ids."""
+    return KinshipResponse(
+        person_a_id=person_a_id,
+        person_b_id=person_b_id,
+        related=result.related,
+        relationship=result.relationship,
+        description=result.description,
+        degree=result.degree,
+        path_person_ids=list(result.path_person_ids),
+        path_link_ids=list(result.path_link_ids),
+    )
+
+
+def timeline_event_to_schema(event: TimelineEventResult) -> TimelineEvent:
+    """Convert a domain timeline event into its contract schema."""
+    return TimelineEvent(
+        id=event.id,
+        person_id=event.person_id,
+        person_name=event.person_name,
+        type=TimelineEventType(event.type),
+        date_raw=event.date_raw,
+        year=event.year,
+        place=event.place,
+        label=event.label,
+    )
+
+
+def timeline_response(events: list[TimelineEventResult]) -> TimelineResponse:
+    """Build the timeline HTTP response."""
+    return TimelineResponse(
+        events=[timeline_event_to_schema(event) for event in events]
+    )
+
+
+def origin_aggregate_to_schema(origin: OriginAggregateResult) -> OriginAggregate:
+    """Convert a domain origins aggregate into its contract schema."""
+    return OriginAggregate(
+        place=origin.place,
+        count=origin.count,
+        person_ids=list(origin.person_ids),
+    )
+
+
+def origins_response(result: OriginsResult) -> OriginsResponse:
+    """Build the origins HTTP response."""
+    return OriginsResponse(
+        origins=[origin_aggregate_to_schema(origin) for origin in result.origins],
+        total_persons_with_place=result.total_persons_with_place,
     )
