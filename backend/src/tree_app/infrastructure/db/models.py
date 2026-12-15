@@ -1,0 +1,158 @@
+"""SQLAlchemy 2.0 declarative models for the Tree core graph."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Double,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    Text,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    """Declarative base whose metadata drives Alembic autogenerate."""
+
+
+class TreeModel(Base):
+    __tablename__ = "trees"
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PersonModel(Base):
+    __tablename__ = "persons"
+    __table_args__ = (
+        Index("ix_persons_tree_id", "tree_id"),
+        Index("ix_persons_tree_id_is_deleted", "tree_id", "is_deleted"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tree_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("trees.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    display_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    gender: Mapped[str] = mapped_column(String(16), nullable=False)
+
+    birth_date_raw: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    birth_date_qualifier: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    birth_date_precision: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    birth_date_year: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    birth_date_month: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    birth_date_day: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    birth_date_end_year: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    birth_date_end_month: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    birth_date_end_day: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+
+    death_date_raw: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    death_date_qualifier: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    death_date_precision: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    death_date_year: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    death_date_month: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    death_date_day: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    death_date_end_year: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    death_date_end_month: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    death_date_end_day: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+
+    birth_place: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    death_place: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    position_x: Mapped[float | None] = mapped_column(Double, nullable=True)
+    position_y: Mapped[float | None] = mapped_column(Double, nullable=True)
+    is_deleted: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class UnionModel(Base):
+    __tablename__ = "unions"
+    __table_args__ = (Index("ix_unions_tree_id", "tree_id"),)
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tree_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("trees.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class UnionPartnerModel(Base):
+    __tablename__ = "union_partners"
+
+    union_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("unions.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    person_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("persons.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    position: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, default=0, server_default=text("0")
+    )
+
+
+class UnionChildModel(Base):
+    __tablename__ = "union_children"
+
+    union_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("unions.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    child_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("persons.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    position: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, default=0, server_default=text("0")
+    )
+
+
+class UndoEntryModel(Base):
+    __tablename__ = "undo_entries"
+    __table_args__ = (
+        Index("ix_undo_entries_tree_id_created_at", "tree_id", "created_at"),
+    )
+
+    token: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tree_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("trees.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    payload: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
