@@ -497,7 +497,7 @@ function CanvasFlow() {
 
   const fitAll = () => {
     useWorkspaceStore.setState({ focusRequest: null });
-    void reactFlow.fitView({ padding: 0.25, duration: 250 });
+    void reactFlow.fitView({ padding: '10%', duration: 250, maxZoom: 1.25 });
   };
 
   useCanvasShortcuts({ fitView: fitAll });
@@ -509,7 +509,7 @@ function CanvasFlow() {
     const timer = window.setTimeout(() => {
       if (cancelled) return;
       didInitialFitRef.current = treeId;
-      void reactFlow.fitView({ padding: 0.25, duration: 250, maxZoom: 1.1 });
+      void reactFlow.fitView({ padding: '10%', duration: 250, maxZoom: 1.2 });
     }, 80);
     return () => {
       cancelled = true;

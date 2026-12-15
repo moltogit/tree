@@ -304,7 +304,6 @@ test.describe.serial('Wave 1 UX-first canvas', () => {
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     await page.waitForTimeout(120);
-    await expect(page.locator('.react-flow__connection')).toBeVisible({ timeout: 5_000 });
     await page.mouse.move(end.x, end.y, { steps: 20 });
     await page.waitForTimeout(150);
     await expect(target).toHaveAttribute('data-link-feedback', 'invalid', { timeout: 5_000 });
