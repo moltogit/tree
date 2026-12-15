@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Toaster } from 'sonner';
-import { ApiHealthIndicator, RootCard } from '@/features/canvas';
+import { ApiHealthIndicator, CanvasPage } from '@/features/canvas';
+import { CommandPalette, InspectorDrawer } from '@/features/inspector';
 
 function createQueryClient() {
   return new QueryClient({
@@ -19,17 +20,21 @@ export function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <div data-testid="app-shell" className="canvas-grid relative h-dvh w-full overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/40 via-transparent to-stone-100/60" />
-        <header className="relative z-10 flex items-center justify-between px-4 py-3">
+      <div
+        data-testid="app-shell"
+        className="canvas-grid relative h-dvh w-full overflow-hidden"
+      >
+        <CanvasPage />
+        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between px-4 py-3">
           <span className="text-xs font-semibold uppercase tracking-[0.18em] text-stone-400">
             Tree
           </span>
-          <ApiHealthIndicator />
+          <div className="pointer-events-auto">
+            <ApiHealthIndicator />
+          </div>
         </header>
-        <main className="relative z-10 flex h-[calc(100dvh-3rem)] w-full items-center justify-center p-6">
-          <RootCard />
-        </main>
+        <InspectorDrawer />
+        <CommandPalette />
       </div>
       <Toaster position="bottom-right" />
     </QueryClientProvider>
