@@ -12,6 +12,7 @@ import {
   getSubgraph,
   listTrees,
   updatePerson,
+  type UpdatePersonRequest,
 } from '@/shared/api/treeApi';
 import {
   CreateLinkCommand,
@@ -95,6 +96,35 @@ export async function renamePersonInline(personId: string, name: string): Promis
     return true;
   } catch (error) {
     toast.error(errorMessage(error, 'No se pudo renombrar la persona'));
+    return false;
+  }
+}
+
+/** Optimistic inline field edit for the compact controls rendered on each card. */
+export async function updatePersonInline(
+  personId: string,
+  changes: UpdatePersonRequest,
+): Promise<boolean> {
+  const store = useWorkspaceStore.getState();
+  const before = store.persons[personId];
+  if (!before) return false;
+  store.upsertPerson({ ...before, ...changes } as Person);
+  try {
+    const response = await updatePerson(personId, changes);
+    const current = useWorkspaceStore.getState().persons[personId];
+    if (current) {
+      useWorkspaceStore.getState().upsertPerson({
+        ...current,
+        ...response.person,
+      });
+    }
+    return true;
+  } catch (error) {
+    const current = useWorkspaceStore.getState().persons[personId];
+    if (current) {
+      useWorkspaceStore.getState().upsertPerson(before);
+    }
+    toast.error(errorMessage(error, 'No se pudo guardar el cambio'));
     return false;
   }
 }
@@ -186,6 +216,32 @@ export async function persistPersonPosition(
     }
     toast.error(errorMessage(error, 'No se pudo guardar la posición'));
   }
+}
+
+/** Persists every node position produced by an automatic layout action. */
+export async function persistLayoutPositions(
+  positions: Record<string, XYPosition>,
+): Promise<boolean> {
+  const entries = Object.entries(positions);
+  if (entries.length === 0) return true;
+  const results = await Promise.allSettled(
+    entries.map(async ([personId, position]) => {
+      const response = await updatePerson(personId, { position });
+      const current = useWorkspaceStore.getState().persons[personId];
+      if (current) {
+        useWorkspaceStore.getState().upsertPerson({
+          ...current,
+          ...response.person,
+          position: response.person.position ?? position,
+        });
+      }
+    }),
+  );
+  const failed = results.some((result) => result.status === 'rejected');
+  if (failed) {
+    toast.error('No se pudo guardar la nueva distribución');
+  }
+  return !failed;
 }
 
 export async function undoLast(): Promise<void> {

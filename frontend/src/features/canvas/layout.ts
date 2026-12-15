@@ -3,7 +3,9 @@ import type { Point } from '@/core/commands/relations';
 import type { Link, Person } from '@/core/state/workspaceStore';
 
 export const PERSON_NODE_WIDTH = 224;
-export const PERSON_NODE_HEIGHT = 84;
+export const PERSON_NODE_HEIGHT = 112;
+
+export type LayoutMode = 'vertical' | 'horizontal' | 'compact';
 
 let elkInstance: InstanceType<typeof ELK> | null = null;
 
@@ -30,11 +32,105 @@ export function clearRenderedPositions(): void {
   renderedPositions = {};
 }
 
-/**
- * Computes positions for persons without a saved position using ELK's layered
- * algorithm (parent -> child downward, crossing minimization). Existing
- * person.position values are always respected.
- */
+const LAYOUT_OPTIONS: Record<LayoutMode, Record<string, string>> = {
+  vertical: {
+    'elk.algorithm': 'layered',
+    'elk.direction': 'DOWN',
+    'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
+    'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+    'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+    'elk.layered.spacing.nodeNodeBetweenLayers': '110',
+    'elk.spacing.nodeNode': '90',
+    'elk.padding': '[top=40,left=40,bottom=40,right=40]',
+  },
+  horizontal: {
+    'elk.algorithm': 'layered',
+    'elk.direction': 'RIGHT',
+    'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
+    'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+    'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+    'elk.layered.spacing.nodeNodeBetweenLayers': '120',
+    'elk.spacing.nodeNode': '80',
+    'elk.padding': '[top=40,left=40,bottom=40,right=40]',
+  },
+  compact: {
+    'elk.algorithm': 'mrtree',
+    'elk.direction': 'DOWN',
+    'elk.spacing.nodeNode': '34',
+    'elk.spacing.edgeNode': '20',
+    'elk.padding': '[top=32,left=32,bottom=32,right=32]',
+  },
+};
+
+function buildGraph(
+  persons: readonly Person[],
+  links: readonly Link[],
+  layoutOptions: Record<string, string>,
+): ElkNode {
+  const personIds = new Set(persons.map((person) => person.id));
+  const graphLinks = links.filter(
+    (link) => personIds.has(link.source_person_id) && personIds.has(link.target_person_id),
+  );
+  return {
+    id: 'root',
+    layoutOptions,
+    children: persons.map((person) => ({
+      id: person.id,
+      width: PERSON_NODE_WIDTH,
+      height: PERSON_NODE_HEIGHT,
+    })),
+    edges: graphLinks.map<ElkExtendedEdge>((link) => ({
+      id: link.id,
+      sources: [link.source_person_id],
+      targets: [link.target_person_id],
+    })),
+  };
+}
+
+async function runElkLayout(
+  persons: readonly Person[],
+  links: readonly Link[],
+  layoutOptions: Record<string, string>,
+): Promise<PositionMap> {
+  const result: PositionMap = {};
+  try {
+    const laidOut = await getElk().layout(buildGraph(persons, links, layoutOptions));
+    for (const child of laidOut.children ?? []) {
+      result[child.id] = { x: child.x ?? 0, y: child.y ?? 0 };
+    }
+  } catch {
+    // Caller applies deterministic fallback.
+  }
+  return result;
+}
+
+function gridFallback(persons: readonly Person[]): PositionMap {
+  const result: PositionMap = {};
+  persons.forEach((person, index) => {
+    result[person.id] = {
+      x: (index % 3) * (PERSON_NODE_WIDTH + 60),
+      y: Math.floor(index / 3) * (PERSON_NODE_HEIGHT + 80),
+    };
+  });
+  return result;
+}
+
+/** Computes a full automatic layout for every person in the selected distribution. */
+export async function computeLayout(
+  persons: readonly Person[],
+  links: readonly Link[],
+  mode: LayoutMode,
+): Promise<PositionMap> {
+  if (persons.length === 0) return {};
+  const raw = await runElkLayout(persons, links, LAYOUT_OPTIONS[mode]);
+  const fallback = gridFallback(persons);
+  const result: PositionMap = {};
+  for (const person of persons) {
+    result[person.id] = raw[person.id] ?? fallback[person.id] ?? { x: 0, y: 0 };
+  }
+  return result;
+}
+
 function collides(a: Point, b: Point): boolean {
   const gapX = 32;
   const gapY = 32;
@@ -67,6 +163,10 @@ function findFreeSlot(candidate: Point, occupied: readonly Point[]): Point {
   return candidate;
 }
 
+/**
+ * Computes positions for persons without a saved position using the default
+ * vertical layered layout. Existing person.position values are always respected.
+ */
 export async function layoutPersons(
   persons: readonly Person[],
   links: readonly Link[],
@@ -82,60 +182,19 @@ export async function layoutPersons(
   }
   if (missing.length === 0) return result;
 
-  const personIds = new Set(persons.map((person) => person.id));
-  const graphLinks = links.filter(
-    (link) => personIds.has(link.source_person_id) && personIds.has(link.target_person_id),
-  );
-  const graph: ElkNode = {
-    id: 'root',
-    layoutOptions: {
-      'elk.algorithm': 'layered',
-      'elk.direction': 'DOWN',
-      'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
-      'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
-      'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '110',
-      'elk.spacing.nodeNode': '90',
-      'elk.padding': '[top=40,left=40,bottom=40,right=40]',
-    },
-    children: persons.map((person) => ({
-      id: person.id,
-      width: PERSON_NODE_WIDTH,
-      height: PERSON_NODE_HEIGHT,
-    })),
-    edges: graphLinks.map<ElkExtendedEdge>((link) => ({
-      id: link.id,
-      sources: [link.source_person_id],
-      targets: [link.target_person_id],
-    })),
-  };
-
-  try {
-    const laidOut = await getElk().layout(graph);
-    for (const child of laidOut.children ?? []) {
-      if (!result[child.id]) {
-        result[child.id] = { x: child.x ?? 0, y: child.y ?? 0 };
-      }
+  const raw = await runElkLayout(persons, links, LAYOUT_OPTIONS.vertical);
+  for (const person of persons) {
+    const candidate = raw[person.id];
+    if (!result[person.id] && candidate) {
+      result[person.id] = candidate;
     }
-  } catch {
-    // Fallback to a simple vertical grid if ELK fails.
-    missing.forEach((person, index) => {
-      if (!result[person.id]) {
-        result[person.id] = {
-          x: (index % 3) * (PERSON_NODE_WIDTH + 60),
-          y: Math.floor(index / 3) * (PERSON_NODE_HEIGHT + 80),
-        };
-      }
-    });
   }
 
   // Any node ELK did not report still gets a deterministic fallback.
-  missing.forEach((person, index) => {
+  const fallback = gridFallback(persons);
+  missing.forEach((person) => {
     if (!result[person.id]) {
-      result[person.id] = {
-        x: (index % 3) * (PERSON_NODE_WIDTH + 60),
-        y: Math.floor(index / 3) * (PERSON_NODE_HEIGHT + 80),
-      };
+      result[person.id] = fallback[person.id] ?? { x: 0, y: 0 };
     }
   });
 

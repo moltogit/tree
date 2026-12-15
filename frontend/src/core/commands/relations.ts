@@ -210,7 +210,7 @@ export function validateDrop(
 }
 
 const CARD_WIDTH = 224;
-const CARD_HEIGHT = 84;
+const CARD_HEIGHT = 112;
 const GAP_X = 28;
 const GAP_Y = 28;
 function overlaps(a: Point, b: Point): boolean {

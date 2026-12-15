@@ -42,7 +42,7 @@ async function fitView(page: Page): Promise<void> {
 async function clickNodeInterior(page: Page, locator: Locator): Promise<void> {
   const box = await locator.boundingBox();
   if (!box) throw new Error('Missing bounding box');
-  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height - 16);
+  await page.mouse.click(box.x + box.width - 8, box.y + 14);
 }
 
 test.describe.serial('Wave 4 analytics and extensions', () => {
@@ -114,16 +114,16 @@ test.describe.serial('Wave 4 analytics and extensions', () => {
 
     await page.keyboard.down('Shift');
     await page.mouse.click(
-      grandmaBox.x + grandmaBox.width * 0.25,
-      grandmaBox.y + grandmaBox.height - 16,
+      grandmaBox.x + grandmaBox.width - 8,
+      grandmaBox.y + 14,
     );
     await page.keyboard.up('Shift');
     await expect(grandma).toHaveAttribute('data-kinship-start', 'true');
 
     await page.keyboard.down('Shift');
     await page.mouse.click(
-      childBox.x + childBox.width * 0.25,
-      childBox.y + childBox.height - 16,
+      childBox.x + childBox.width - 8,
+      childBox.y + 14,
     );
     await page.keyboard.up('Shift');
 

@@ -12,6 +12,11 @@ export interface FocusRequest {
   nonce: number;
 }
 
+export interface Position {
+  x: number;
+  y: number;
+}
+
 export interface KinshipHighlight {
   personAId: string;
   personBId: string;
@@ -40,6 +45,7 @@ export interface WorkspaceState {
   setTree: (tree: Tree | null) => void;
   setGraph: (subgraph: SubgraphResponse) => void;
   upsertPerson: (person: Person) => void;
+  setPositions: (positions: Record<string, Position>) => void;
   removePersonLocal: (personId: string) => void;
   upsertUnion: (union: Union) => void;
   removeUnionLocal: (unionId: string) => void;
@@ -105,6 +111,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
     set((state) => ({
       persons: { ...state.persons, [person.id]: person },
     })),
+
+  setPositions: (positions) =>
+    set((state) => {
+      const persons = { ...state.persons };
+      for (const [personId, position] of Object.entries(positions)) {
+        const current = persons[personId];
+        if (!current) continue;
+        persons[personId] = { ...current, position };
+      }
+      return { persons };
+    }),
 
   removePersonLocal: (personId) =>
     set((state) => {

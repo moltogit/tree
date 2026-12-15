@@ -44,7 +44,7 @@ async function selectPerson(page: Page, name: string): Promise<void> {
   await expect(node).toBeVisible();
   const box = await node.boundingBox();
   if (!box) throw new Error(`No bounding box for ${name}`);
-  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height - 16);
+  await page.mouse.click(box.x + box.width - 8, box.y + 14);
   await expect(page.getByTestId('node-toolbar')).toBeVisible();
 }
 

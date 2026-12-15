@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceStore } from '@/core/state/workspaceStore';
 import { App } from './App';
@@ -205,7 +205,7 @@ describe('App', () => {
     expect(screen.getByTestId('api-health')).toHaveTextContent('...');
   });
 
-  it('switches between canvas, timeline and origins with one click and restores the canvas without refetching', async () => {
+  it('switches between canvas, timeline and origins with one click and restores the canvas with fresh data', async () => {
     if (typeof globalThis.ResizeObserver === 'undefined') {
       vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     }
@@ -249,6 +249,65 @@ describe('App', () => {
     const subgraphCalls = fetchMock.mock.calls.filter(([input]) =>
       String(input).endsWith('/api/v1/trees/tree-1/subgraph'),
     );
-    expect(subgraphCalls).toHaveLength(1);
+    expect(subgraphCalls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('keeps people added on the canvas after switching to Timeline and back', async () => {
+    if (typeof globalThis.ResizeObserver === 'undefined') {
+      vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    }
+    const extraPerson = {
+      ...ROOT_PERSON,
+      id: 'person-extra',
+      display_name: 'Carlos',
+      gender: 'male' as const,
+      position: { x: 280, y: 0 },
+    };
+    let subgraphCalls = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/v1/health') {
+        return Promise.resolve(
+          jsonResponse({ status: 'ok', service: 'tree-api', version: '1.0.0' }),
+        );
+      }
+      if (url === '/api/v1/trees') {
+        return Promise.resolve(jsonResponse({ trees: [TREE] }));
+      }
+      if (url === '/api/v1/trees/tree-1/subgraph') {
+        subgraphCalls += 1;
+        const persons = subgraphCalls === 1 ? [ROOT_PERSON] : [ROOT_PERSON, extraPerson];
+        return Promise.resolve(jsonResponse({ tree: TREE, persons, unions: [], links: [] }));
+      }
+      if (url === '/api/v1/trees/tree-1/media') {
+        return Promise.resolve(jsonResponse({ media: [] }));
+      }
+      if (url === '/api/v1/trees/tree-1/sources') {
+        return Promise.resolve(jsonResponse({ sources: [] }));
+      }
+      if (url.startsWith('/api/v1/trees/tree-1/resolution/candidates')) {
+        return Promise.resolve(jsonResponse({ candidates: [] }));
+      }
+      if (url === '/api/v1/trees/tree-1/analytics/timeline') {
+        return Promise.resolve(jsonResponse({ events: [] }));
+      }
+      return Promise.resolve(jsonResponse({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App />);
+    await screen.findByTestId('root-card');
+    act(() => {
+      useWorkspaceStore.getState().upsertPerson(extraPerson);
+    });
+    expect(await screen.findByText('Carlos')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('view-timeline'));
+    expect(await screen.findByTestId('timeline-view')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('view-canvas'));
+
+    await screen.findByTestId('root-card');
+    expect(await screen.findByText('Carlos')).toBeInTheDocument();
+    expect(subgraphCalls).toBeGreaterThanOrEqual(2);
   });
 });

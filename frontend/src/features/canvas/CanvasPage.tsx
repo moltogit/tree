@@ -49,6 +49,7 @@ import {
   bootstrapWorkspace,
   connectPeople,
   deletePersonAction,
+  persistLayoutPositions,
   persistPersonPosition,
 } from './actions';
 import {
@@ -61,15 +62,24 @@ import { CanvasToolbar } from './CanvasToolbar';
 import { CustomConnectionLine } from './ConnectionLine';
 import { resetCanvasHistory } from './history';
 import {
+  computeLayout,
   layoutPersons,
   PERSON_NODE_HEIGHT,
   PERSON_NODE_WIDTH,
   setRenderedPositions,
+  type LayoutMode,
   type PositionMap,
 } from './layout';
 import { PersonNode, type PersonFlowNode } from './PersonNode';
 import { RelationEdge, type RelationFlowEdge } from './RelationEdge';
 import { useCanvasShortcuts } from './useCanvasShortcuts';
+
+const FIT_VIEW_PADDING = {
+  top: '18%',
+  right: '10%',
+  bottom: '10%',
+  left: '10%',
+} as const;
 
 const nodeTypes = { person: PersonNode };
 const edgeTypes = { relation: RelationEdge };
@@ -240,7 +250,12 @@ function CanvasBootstrap() {
   const { data, isError, isPending, refetch } = useQuery({
     queryKey: ['workspace', 'bootstrap'],
     queryFn: bootstrapWorkspace,
-    staleTime: Infinity,
+    // Always fetch a fresh subgraph on remount (e.g. returning from Timeline):
+    // a cached stale snapshot must never overwrite edits made on the canvas.
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
     retry: false,
   });
 
@@ -362,6 +377,7 @@ function CanvasFlow() {
   } | null>(null);
   const [dragPositions, setDragPositions] = useState<Record<string, XYPosition>>({});
   const [dragFeedback, setDragFeedback] = useState<DragFeedback | null>(null);
+  const [layoutBusy, setLayoutBusy] = useState(false);
   const didInitialFitRef = useRef<string | null>(null);
 
   const personsList = useMemo(() => Object.values(persons), [persons]);
@@ -502,7 +518,38 @@ function CanvasFlow() {
 
   const fitAll = () => {
     useWorkspaceStore.setState({ focusRequest: null });
-    void reactFlow.fitView({ padding: '10%', duration: 250, maxZoom: 1.25 });
+    void reactFlow.fitView({ padding: FIT_VIEW_PADDING, duration: 250, maxZoom: 1.25 });
+  };
+
+  const applyAutomaticLayout = (mode: LayoutMode) => {
+    if (layoutBusy) return;
+    setLayoutBusy(true);
+    const store = useWorkspaceStore.getState();
+    const personsSnapshot = Object.values(store.persons);
+    const linksSnapshot = Object.values(store.links);
+    void computeLayout(personsSnapshot, linksSnapshot, mode)
+      .then((positions) => {
+        if (!positions || Object.keys(positions).length === 0) return;
+        useWorkspaceStore.getState().setPositions(positions);
+        setRenderedPositions(positions);
+        setDragPositions({});
+        setLayoutResult(null);
+        window.setTimeout(() => {
+          void reactFlow.fitView({ padding: FIT_VIEW_PADDING, duration: 300, maxZoom: 1.25 });
+        }, 60);
+        return persistLayoutPositions(positions).then((saved) => {
+          if (saved) {
+            const label = mode === 'compact' ? 'compacta' : mode === 'horizontal' ? 'horizontal' : 'vertical';
+            toast.success(`Distribución ${label} aplicada`);
+          }
+        });
+      })
+      .catch(() => {
+        toast.error('No se pudo ordenar el árbol');
+      })
+      .finally(() => {
+        setLayoutBusy(false);
+      });
   };
 
   useCanvasShortcuts({ fitView: fitAll });
@@ -520,7 +567,7 @@ function CanvasFlow() {
     const timer = window.setTimeout(() => {
       if (cancelled) return;
       didInitialFitRef.current = treeId;
-      void reactFlow.fitView({ padding: '10%', duration: 250, maxZoom: 1.2 });
+      void reactFlow.fitView({ padding: FIT_VIEW_PADDING, duration: 250, maxZoom: 1.2 });
     }, 80);
     return () => {
       cancelled = true;
@@ -725,7 +772,7 @@ function CanvasFlow() {
               style={{ opacity: 0.72 }}
             />
           </ReactFlow>
-          <CanvasToolbar onFit={fitAll} />
+          <CanvasToolbar onFit={fitAll} onApplyLayout={applyAutomaticLayout} layoutBusy={layoutBusy} />
           {dragFeedback && !dragFeedback.valid ? (
             <span className="sr-only" role="status" aria-live="polite">
               {dragFeedback.reason}

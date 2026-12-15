@@ -50,8 +50,8 @@ async function selectPerson(page: Page, name: string): Promise<void> {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const box = await node.boundingBox();
     if (!box) throw new Error(`No bounding box for ${name}`);
-    // Click an interior corner of the card: avoids handles, toolbar and the name button.
-    await page.mouse.click(box.x + box.width * 0.25, box.y + box.height - 16);
+    // Click the blank right padding of the card: avoids controls, handles and the name button.
+    await page.mouse.click(box.x + box.width - 8, box.y + 14);
     try {
       await expect(toolbar).toBeVisible({ timeout: 1200 });
       return;
@@ -213,9 +213,32 @@ test.describe.serial('Wave 1 UX-first canvas', () => {
     // Let the async layout/nodes settle so the edge does not remount mid-click.
     await page.waitForTimeout(700);
 
-    // Click the newly created edge and unlink in one click without deleting people.
+    // Click the newly created edge at its real SVG path midpoint and unlink in one click.
     const lastEdgePath = edges.last().locator('.react-flow__edge-path');
-    await lastEdgePath.click({ force: true });
+    const visiblePoint = await lastEdgePath.evaluate((element) => {
+      const path = element as SVGPathElement;
+      const length = path.getTotalLength();
+      const matrix = path.getScreenCTM();
+      if (!matrix) return null;
+      for (let step = 1; step < 40; step += 1) {
+        const sample = (length * step) / 40;
+        const point = path.getPointAtLength(sample);
+        const x = point.x * matrix.a + point.y * matrix.c + matrix.e;
+        const y = point.x * matrix.b + point.y * matrix.d + matrix.f;
+        const hit = document.elementFromPoint(x, y);
+        if (
+          hit &&
+          (hit === path ||
+            hit.classList.contains('react-flow__edge-path') ||
+            hit.classList.contains('react-flow__edge-interaction'))
+        ) {
+          return { x, y };
+        }
+      }
+      return null;
+    });
+    if (!visiblePoint) throw new Error('No visible point on edge path');
+    await page.mouse.click(visiblePoint.x, visiblePoint.y);
     const unlink = page.getByTestId('unlink-button');
     await expect(unlink).toBeVisible({ timeout: 5_000 });
     await page.waitForTimeout(300);

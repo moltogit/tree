@@ -20,6 +20,7 @@ import {
 import { mediaContentUrl } from '@/shared/api/treeApi';
 import { uploadPersonFile } from '@/features/media';
 import { renamePersonInline } from './actions';
+import { PersonQuickFields } from './PersonQuickFields';
 import { useCanvasActions, useDragFeedback, type PersonNodeData } from './canvasContext';
 
 export type PersonFlowNode = Node<PersonNodeData, 'person'>;
@@ -198,7 +199,7 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonFlowNode>) 
   const initialDraft = isEmptyName ? '' : person.display_name;
 
   const cardClasses = [
-    'relative flex min-h-[76px] w-56 flex-col justify-center rounded-2xl border bg-white/95 px-4 py-3 text-left shadow-[0_1px_2px_rgba(28,25,23,0.04),0_8px_24px_rgba(28,25,23,0.06)] transition-[box-shadow,border-color,background-color] backdrop-blur-sm',
+    'relative flex min-h-[92px] w-56 flex-col justify-center rounded-2xl border bg-white/95 px-3.5 py-2.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.04),0_8px_24px_rgba(28,25,23,0.06)] transition-[box-shadow,border-color,background-color] backdrop-blur-sm',
     selected
       ? 'border-stone-500 ring-2 ring-stone-400/60 shadow-[0_2px_4px_rgba(28,25,23,0.08),0_12px_32px_rgba(28,25,23,0.12)]'
       : 'border-stone-200/90 hover:border-stone-300',
@@ -313,6 +314,7 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonFlowNode>) 
           )}
         </div>
       </div>
+      {!isEditing ? <PersonQuickFields person={person} /> : null}
       {isInvalidTarget && dragFeedback?.reason ? (
         <div
           role="tooltip"

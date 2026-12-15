@@ -44,8 +44,8 @@ async def test_security_headers_include_csp_hsts_permissions_and_corp() -> None:
     assert "default-src 'self'" in csp
     assert "script-src 'self'" in csp
     assert "style-src 'self' 'unsafe-inline'" in csp
-    assert "img-src 'self' data: blob: http://localhost:9000" in csp
-    assert "connect-src 'self' http://localhost:9000" in csp
+    assert "img-src 'self' data: blob: http://localhost:* http://127.0.0.1:*" in csp
+    assert "connect-src 'self' http://localhost:* http://127.0.0.1:*" in csp
     assert "font-src 'self'" in csp
     assert "object-src 'none'" in csp
     assert "base-uri 'self'" in csp
