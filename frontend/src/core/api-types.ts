@@ -583,6 +583,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trees/{tree_id}/ai/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preguntar al árbol en lenguaje natural (SSE con citas)
+         * @description Responde en streaming text/event-stream con eventos `token` ({"text": str}), `citation` ({"person_id": uuid|null, "source_id": uuid|null, "label": str}) y `done` ({"answer": str, "citations": [...]}).
+         */
+        post: operations["queryAi"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/resolution/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        /** Listar candidatos de duplicados semánticos */
+        get: operations["listResolutionCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/resolution/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fusionar dos personas duplicadas en 1 clic (atómico y reversible) */
+        post: operations["mergePersons"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -778,7 +838,7 @@ export interface components {
         UndoResponse: {
             undone: boolean;
             /** @enum {string} */
-            action: "quick_create" | "update_person" | "delete_person" | "create_link" | "delete_link";
+            action: "quick_create" | "update_person" | "delete_person" | "create_link" | "delete_link" | "merge_persons";
             /** Format: uuid */
             tree_id: string;
         };
@@ -955,6 +1015,47 @@ export interface components {
             gedcom: string;
             /** @enum {string} */
             version: "5.5.1" | "7.0";
+        };
+        AiCitation: {
+            /** Format: uuid */
+            person_id: string | null;
+            /** Format: uuid */
+            source_id: string | null;
+            label: string;
+        };
+        AiQueryRequest: {
+            question: string;
+            /** Format: uuid */
+            person_id?: string | null;
+        };
+        MergeCandidate: {
+            id: string;
+            score: number;
+            reasons: string[];
+            /** @enum {string} */
+            confidence: "high" | "medium" | "low";
+            person_a: components["schemas"]["Person"];
+            person_b: components["schemas"]["Person"];
+        };
+        ResolutionCandidatesResponse: {
+            candidates: components["schemas"]["MergeCandidate"][];
+        };
+        MergePersonsRequest: {
+            /** Format: uuid */
+            primary_person_id: string;
+            /** Format: uuid */
+            secondary_person_id: string;
+            dry_run?: boolean;
+        };
+        MergePersonsResponse: {
+            primary_person: components["schemas"]["Person"];
+            /** Format: uuid */
+            secondary_person_id: string;
+            /** Format: uuid */
+            snapshot_id: string | null;
+            undo_token: string | null;
+            moved_links: number;
+            dry_run: boolean;
         };
     };
     responses: {
@@ -1874,6 +1975,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GedcomExportResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    queryAi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiQueryRequest"];
+            };
+        };
+        responses: {
+            /** @description Flujo SSE */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listResolutionCandidates: {
+        parameters: {
+            query?: {
+                threshold?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidatos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolutionCandidatesResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    mergePersons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergePersonsRequest"];
+            };
+        };
+        responses: {
+            /** @description Fusión completada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergePersonsResponse"];
                 };
             };
             default: components["responses"]["Problem"];

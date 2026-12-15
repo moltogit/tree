@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tree API
-  version: 0.2.0
+  version: 0.3.0
   description: 'API de la plataforma genealógica Tree (contrato v1 — Ola 1: núcleo del grafo y UX
 
     de manipulación directa). Contrato fuente única de verdad; los tipos TS del frontend
@@ -23,6 +23,8 @@ tags:
 - name: sources
 - name: media
 - name: gedcom
+- name: ai
+- name: resolution
 paths:
   /health:
     get:
@@ -825,6 +827,88 @@ paths:
                 $ref: '#/components/schemas/GedcomExportResponse'
         default:
           $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/ai/query:
+    parameters:
+    - &id003
+      $ref: '#/components/parameters/TreeId'
+    post:
+      operationId: queryAi
+      tags:
+      - ai
+      summary: Preguntar al árbol en lenguaje natural (SSE con citas)
+      description: 'Responde en streaming text/event-stream con eventos `token` ({"text": str}), `citation` ({"person_id": uuid|null, "source_id": uuid|null, "label": str}) y `done` ({"answer": str, "citations": [...]}).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiQueryRequest'
+      responses:
+        '200':
+          description: Flujo SSE
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/resolution/candidates:
+    parameters:
+    - *id003
+    get:
+      operationId: listResolutionCandidates
+      tags:
+      - resolution
+      summary: Listar candidatos de duplicados semánticos
+      parameters:
+      - name: threshold
+        in: query
+        required: false
+        schema:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.75
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Candidatos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResolutionCandidatesResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/resolution/merge:
+    parameters:
+    - *id003
+    post:
+      operationId: mergePersons
+      tags:
+      - resolution
+      summary: Fusionar dos personas duplicadas en 1 clic (atómico y reversible)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergePersonsRequest'
+      responses:
+        '200':
+          description: Fusión completada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MergePersonsResponse'
+        default:
+          $ref: '#/components/responses/Problem'
 components:
   parameters:
     TreeId:
@@ -1425,6 +1509,7 @@ components:
           - delete_person
           - create_link
           - delete_link
+          - merge_persons
         tree_id:
           type: string
           format: uuid
@@ -1907,3 +1992,126 @@ components:
           enum:
           - 5.5.1
           - '7.0'
+    AiCitation:
+      type: object
+      additionalProperties: false
+      required:
+      - person_id
+      - source_id
+      - label
+      properties:
+        person_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        source_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        label:
+          type: string
+    AiQueryRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - question
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        person_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    MergeCandidate:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - score
+      - reasons
+      - confidence
+      - person_a
+      - person_b
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 200
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+        reasons:
+          type: array
+          items:
+            type: string
+        confidence:
+          type: string
+          enum:
+          - high
+          - medium
+          - low
+        person_a:
+          $ref: '#/components/schemas/Person'
+        person_b:
+          $ref: '#/components/schemas/Person'
+    ResolutionCandidatesResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - candidates
+      properties:
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/MergeCandidate'
+    MergePersonsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - primary_person_id
+      - secondary_person_id
+      properties:
+        primary_person_id:
+          type: string
+          format: uuid
+        secondary_person_id:
+          type: string
+          format: uuid
+        dry_run:
+          type: boolean
+    MergePersonsResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - primary_person
+      - secondary_person_id
+      - snapshot_id
+      - undo_token
+      - moved_links
+      - dry_run
+      properties:
+        primary_person:
+          $ref: '#/components/schemas/Person'
+        secondary_person_id:
+          type: string
+          format: uuid
+        snapshot_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        undo_token:
+          type:
+          - string
+          - 'null'
+        moved_links:
+          type: integer
+          minimum: 0
+        dry_run:
+          type: boolean

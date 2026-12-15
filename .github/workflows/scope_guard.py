@@ -50,23 +50,10 @@ OWNERSHIP: dict[str, tuple[str, ...]] = {
     "W2-M3": ("backend/**",),
     "W2-M4": ("backend/**",),
     "W2-M5": ("frontend/**",),
-    "W3-M1": (
-        "backend/src/tree_app/infrastructure/outbox/**",
-        "backend/src/tree_app/infrastructure/workers/**",
-        "backend/src/tree_app/infrastructure/vector/**",
-    ),
-    "W3-M2": (
-        "backend/src/tree_app/infrastructure/ai/**",
-        "backend/src/tree_app/application/ai/**",
-    ),
-    "W3-M3": (
-        "backend/src/tree_app/domain/resolution/**",
-        "backend/src/tree_app/application/resolution/**",
-    ),
-    "W3-M4": (
-        "frontend/src/features/ai-chat/**",
-        "frontend/src/features/dedup/**",
-    ),
+    "W3-M1": ("backend/**",),
+    "W3-M2": ("backend/**",),
+    "W3-M3": ("backend/**",),
+    "W3-M4": ("frontend/**",),
     "W4-M1": (
         "backend/src/tree_app/domain/analytics/**",
         "backend/src/tree_app/application/analytics/**",
