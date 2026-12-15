@@ -496,6 +496,7 @@ function CanvasFlow() {
   }, [linksList, selectedLinkId, dragPositions, renderedPositions]);
 
   const fitAll = () => {
+    useWorkspaceStore.setState({ focusRequest: null });
     void reactFlow.fitView({ padding: 0.25, duration: 250 });
   };
 
@@ -518,6 +519,8 @@ function CanvasFlow() {
 
   useEffect(() => {
     if (!focusRequest) return;
+    const currentRequest = useWorkspaceStore.getState().focusRequest;
+    if (currentRequest?.nonce !== focusRequest.nonce) return;
     const target = useWorkspaceStore.getState().persons[focusRequest.personId];
     if (!target) return;
     const position =
@@ -528,6 +531,7 @@ function CanvasFlow() {
     const internal = reactFlow.getInternalNode(focusRequest.personId);
     const width = internal?.measured.width ?? PERSON_NODE_WIDTH;
     const height = internal?.measured.height ?? PERSON_NODE_HEIGHT;
+    useWorkspaceStore.setState({ focusRequest: null });
     void reactFlow.setCenter(
       position.x + width / 2,
       position.y + height / 2,
