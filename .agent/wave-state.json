@@ -3,7 +3,7 @@
   "ux_policy_file": ".agent/UX-RULES.md",
   "current_wave": 4,
   "max_retries_per_milestone": 3,
-  "status": "in_progress",
+  "status": "completed",
   "waves": [
     {
       "id": 0,
@@ -148,32 +148,32 @@
     {
       "id": 4,
       "branch": "wave/4-extensions-hardening",
-      "status": "in_progress",
+      "status": "completed",
       "contract_frozen": true,
       "milestones": [
         {
           "id": "W4-M1",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 21
         },
         {
           "id": "W4-M2",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 22
         },
         {
           "id": "W4-M3",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 20
         },
         {
           "id": "W4-M4",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 23
         }
       ]
     }

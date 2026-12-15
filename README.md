@@ -59,3 +59,22 @@ tree/
 ## Estado de olas
 
 El avance autónomo vive en [`.agent/wave-state.json`](.agent/wave-state.json).
+
+## Funcionalidades
+
+- **Canvas UX-first:** creación por drag & drop desde conectores, unión entre personas, desvincular en 1 clic, edición inline, barra contextual, atajos de teclado y Undo/Redo (`Ctrl/Cmd+Z`).
+- **Compartir y privacidad:** enlaces viewer/editor en 1 clic, redacción automática de personas vivas, vista pública `/share/{token}`.
+- **Historial y media:** snapshots/rollback, uploads prefirmadas S3/MinIO (Silo), avatares y documentos legales por drag & drop, GEDCOM 5.5.1/7.0 import/export.
+- **Graph-RAG y deduplicación:** outbox transaccional + worker ARQ + pgvector HNSW, chat SSE con citas navegables, resolución semántica y fusión reversible en 1 clic.
+- **Analíticas:** `Shift+Clic` para camino de parentesco en español, Timeline y Orígenes.
+- **Hardening:** métricas Prometheus en `/metrics`, tracing OTel opcional, rate limiting, CSP/HSTS y pruebas de carga (p95 subgrafo de 5.000 nodos < 200 ms). Ver `infra/observability/README.md`.
+
+## Olas entregadas
+
+| Ola | Tag | Estado |
+| --- | --- | --- |
+| 4 · Analíticas, conector externo y hardening | `v1.0.0` | release final |
+| 3 · Graph-RAG y resolución semántica | `v0.3.0` | completada |
+| 2 · Compartir, privacidad, snapshots, media y GEDCOM | `v0.2.0` | completada |
+| 1 · Núcleo del grafo y canvas UX-first | `v0.1.0` | completada |
+| 0 · Bootstrap, contratos e infraestructura | `v0.0.1` | completada |
