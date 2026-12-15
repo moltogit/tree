@@ -9,19 +9,24 @@ verificación de scope por hito.
 |--------------|-----------------------------------------|---------------------------|-----------------------------------------------|
 | `postgres`   | `pgvector/pgvector:pg16`                | `5432 → 5432`             | `pg_isready -U tree -d tree`                  |
 | `redis`      | `redis:7-alpine`                        | `6379 → 6379`             | `redis-cli ping`                              |
-| `minio`      | `minio/minio`                           | `9000 → 9000`, `9001 → 9001` | `GET /minio/health/live`                  |
-| `minio-init` | `minio/mc` (one-shot)                   | —                         | Crea el bucket `tree-media` y termina (`restart: "no"`) |
+| `minio`      | `pgsty/silo:latest` (Silo, drop-in de MinIO) | `9000 → 9000`, `9001 → 9001` | `GET /minio/health/live`               |
+| `minio-init` | `pgsty/silo:latest` (one-shot, trae `mc`) | —                        | Crea el bucket `tree-media` y termina (`restart: "no"`) |
 | `api`        | `infra/docker/backend.Dockerfile`       | `8000 → 8000`             | `GET /api/v1/health` (python urllib)          |
 | `web`        | `infra/docker/frontend.Dockerfile`      | `5173 → 80`               | `GET /` (wget)                                |
 
-- **Credenciales locales por defecto:** Postgres `tree/tree` base `tree`; MinIO
+- **S3 local:** el servicio `minio` usa Silo (`pgsty/silo:latest`), un fork
+  drop-in mantenido de MinIO, porque las imágenes oficiales `minio/minio` y
+  `minio/mc` fueron retiradas de Docker Hub en 2026. Mantiene la misma API S3,
+  credenciales (`MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`), puertos 9000/9001,
+  consola en `/` y healthcheck `/minio/health/live`.
+- **Credenciales locales por defecto:** Postgres `tree/tree` base `tree`; S3
   `tree/tree-secret`; bucket `tree-media`.
 - **Red:** `tree_net` (bridge). **Volúmenes:** `tree_pgdata`, `tree_redisdata`,
   `tree_miniodata`.
 - **URLs:**
   - Frontend: <http://localhost:5173> (nginx sirve la SPA y proxya `/api/` → `http://api:8000`).
   - API: <http://localhost:8000/api/v1/health> y `/api/v1/ready`.
-  - MinIO consola: <http://localhost:9001>.
+  - Consola S3 (Silo): <http://localhost:9001>.
 
 > Las URLs internas del servicio `api` (`postgres`, `redis`, `minio`) están fijadas
 > en `docker-compose.yml` para no heredar `localhost` si existe un `.env` local.

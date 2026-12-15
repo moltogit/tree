@@ -44,7 +44,10 @@ services:
       - tree_net
 
   minio:
-    image: minio/minio
+    # Silo (pgsty/silo) es un fork drop-in mantenido de MinIO: las imágenes
+    # oficiales minio/minio y minio/mc fueron retiradas de Docker Hub en 2026.
+    # Misma API S3, variables MINIO_ROOT_*, puertos 9000/9001 y healthcheck.
+    image: pgsty/silo:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -65,7 +68,8 @@ services:
       - tree_net
 
   minio-init:
-    image: minio/mc
+    # Reutiliza la imagen de Silo, que incluye el cliente `mc`.
+    image: pgsty/silo:latest
     restart: "no"
     depends_on:
       minio:
