@@ -200,12 +200,15 @@ test.describe.serial('Wave 1 UX-first canvas', () => {
     await dragHandleToNode(page, sourceHandle, personNode(page, 'Luis'));
 
     await expect(edges).toHaveCount(beforeCount + 1, { timeout: 10_000 });
+    // Let the async layout/nodes settle so the edge does not remount mid-click.
+    await page.waitForTimeout(700);
 
     // Click the newly created edge and unlink in one click without deleting people.
     const lastEdgePath = edges.last().locator('.react-flow__edge-path');
     await lastEdgePath.click({ force: true });
     const unlink = page.getByTestId('unlink-button');
     await expect(unlink).toBeVisible({ timeout: 5_000 });
+    await page.waitForTimeout(300);
     await unlink.click();
 
     await expect(edges).toHaveCount(beforeCount, { timeout: 10_000 });
