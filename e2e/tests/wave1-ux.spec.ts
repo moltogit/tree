@@ -48,8 +48,8 @@ async function selectPerson(page: Page, name: string): Promise<void> {
   await expect(node).toBeVisible();
   const box = await node.boundingBox();
   if (!box) throw new Error(`No bounding box for ${name}`);
-  // Click near the lower edge of the card to select it without entering name editing.
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 8);
+  // Click an interior corner of the card: avoids handles, toolbar and the name button.
+  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height - 16);
   await expect(page.getByTestId('node-toolbar')).toBeVisible();
 }
 
