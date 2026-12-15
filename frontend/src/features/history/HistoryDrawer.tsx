@@ -186,7 +186,7 @@ export function HistoryDrawer() {
           data-testid="history-drawer"
           role="dialog"
           aria-label="Historial de versiones"
-          className="fixed inset-y-0 right-0 z-40 flex w-[min(22rem,100vw)] flex-col border-l border-stone-200/90 bg-white/95 shadow-[-8px_0_28px_rgba(28,25,23,0.08)] backdrop-blur-sm"
+          className="fixed inset-y-0 right-0 z-50 flex w-[min(22rem,100vw)] flex-col border-l border-stone-200/90 bg-white/95 shadow-[-8px_0_28px_rgba(28,25,23,0.08)] backdrop-blur-sm"
         >
           <header className="flex items-center justify-between gap-3 border-b border-stone-100 px-4 py-3">
             <h2 className="text-sm font-semibold tracking-tight text-stone-800">

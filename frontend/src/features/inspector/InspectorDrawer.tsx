@@ -161,7 +161,7 @@ function InspectorPanel({ person }: { person: Person }) {
       data-testid="inspector-drawer"
       role="dialog"
       aria-label="Detalles de la persona"
-      className="pointer-events-auto fixed inset-y-0 right-0 z-30 flex w-[min(24rem,100vw)] flex-col border-l border-stone-200/90 bg-white/95 shadow-[-8px_0_28px_rgba(28,25,23,0.08)] backdrop-blur-sm"
+      className="pointer-events-auto fixed inset-y-0 right-0 z-50 flex w-[min(24rem,100vw)] flex-col border-l border-stone-200/90 bg-white/95 shadow-[-8px_0_28px_rgba(28,25,23,0.08)] backdrop-blur-sm"
     >
       <header className="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4">
         <div className="min-w-0">
