@@ -1,13 +1,24 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
   Baby,
   Heart,
   Info,
+  Loader2,
+  Paperclip,
   Trash2,
   UserPlus,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Handle, NodeToolbar, Position, type Node, type NodeProps } from '@xyflow/react';
+import { useMediaStore } from '@/core/state/mediaStore';
 import { useWorkspaceStore } from '@/core/state/workspaceStore';
+import {
+  dataTransferHasGedcom,
+  getDataTransferFiles,
+  isGedcomFile,
+} from '@/features/gedcom';
+import { mediaContentUrl } from '@/shared/api/treeApi';
+import { uploadPersonFile } from '@/features/media';
 import { renamePersonInline } from './actions';
 import { useCanvasActions, useDragFeedback, type PersonNodeData } from './canvasContext';
 
@@ -143,10 +154,38 @@ function PersonNameEditor({ personId, initialValue, isRoot }: PersonNameEditorPr
   );
 }
 
+function dragHasFiles(dataTransfer: DataTransfer | null): boolean {
+  if (!dataTransfer) return false;
+  if (getDataTransferFiles(dataTransfer).length > 0) return true;
+  const types = Array.from(dataTransfer.types ?? []);
+  return types.includes('Files');
+}
+
 function PersonNodeComponent({ id, data, selected }: NodeProps<PersonFlowNode>) {
   const { person, isRoot, isEditing } = data;
   const actions = useCanvasActions();
   const dragFeedback = useDragFeedback();
+  const media = useMediaStore((state) => state.media);
+  const sources = useMediaStore((state) => state.sources);
+  const [fileDropActive, setFileDropActive] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  const avatar = useMemo(() => {
+    let chosen: (typeof media)[number] | null = null;
+    for (const item of media) {
+      if (item.person_id !== id || item.role !== 'avatar') continue;
+      if (!chosen || item.created_at >= chosen.created_at) chosen = item;
+    }
+    return chosen;
+  }, [media, id]);
+
+  const hasDocument = useMemo(
+    () =>
+      sources.some((source) => source.person_id === id) ||
+      media.some((item) => item.person_id === id && item.role === 'document'),
+    [sources, media, id],
+  );
+
   const isTarget = dragFeedback?.targetId === id;
   const isValidTarget = isTarget && dragFeedback?.valid === true;
   const isInvalidTarget = isTarget && dragFeedback?.valid === false;
@@ -161,38 +200,110 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonFlowNode>) 
       : 'border-stone-200/90 hover:border-stone-300',
     isValidTarget ? '!border-emerald-500 !bg-emerald-50/90 ring-2 ring-emerald-400/70' : '',
     isInvalidTarget ? '!border-rose-500 !bg-rose-50/90 ring-2 ring-rose-400/70' : '',
+    fileDropActive ? '!border-sky-400 !bg-sky-50/90 ring-2 ring-sky-300/70' : '',
   ]
     .filter(Boolean)
     .join(' ');
+
+  async function handleFileDrop(file: File) {
+    const treeId = useWorkspaceStore.getState().tree?.id ?? null;
+    if (!treeId) {
+      toast.error('El árbol todavía no está listo');
+      return;
+    }
+    setUploading(true);
+    try {
+      await uploadPersonFile(treeId, id, file);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    if (!dragHasFiles(event.dataTransfer)) return;
+    if (dataTransferHasGedcom(event.dataTransfer)) {
+      setFileDropActive(false);
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    setFileDropActive(true);
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    const related = event.relatedTarget;
+    if (related instanceof Node && event.currentTarget.contains(related)) return;
+    setFileDropActive(false);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    const files = getDataTransferFiles(event.dataTransfer);
+    const file = files[0];
+    setFileDropActive(false);
+    if (!file) return;
+    if (isGedcomFile(file)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void handleFileDrop(file);
+  }
 
   const isPlaceholderShown = isRoot && isEmptyName && !isEditing;
 
   const content = (
     <>
-      {isEditing ? (
-        <PersonNameEditor
-          key={id}
-          personId={id}
-          initialValue={initialDraft}
-          isRoot={isRoot}
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            actions.onStartEditing(id);
-          }}
-          className={`nodrag block max-w-full truncate rounded text-left text-sm font-medium tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-300 ${
-            isPlaceholderShown || isEmptyName
-              ? 'text-stone-400'
-              : 'cursor-text text-stone-800 hover:text-stone-950'
-          }`}
-          title="Editar nombre"
-        >
-          {isPlaceholderShown ? ROOT_PLACEHOLDER : isEmptyName ? DEFAULT_NAME : person.display_name}
-        </button>
-      )}
+      <div className="flex min-w-0 items-center gap-2.5">
+        {avatar ? (
+          <img
+            data-testid={`person-avatar-${person.id}`}
+            src={mediaContentUrl(avatar.id)}
+            alt={`Foto de ${person.display_name || DEFAULT_NAME}`}
+            className="size-9 shrink-0 rounded-full border border-stone-200 object-cover"
+          />
+        ) : null}
+        <div className="min-w-0 flex-1">
+          {isEditing ? (
+            <PersonNameEditor
+              key={id}
+              personId={id}
+              initialValue={initialDraft}
+              isRoot={isRoot}
+            />
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  actions.onStartEditing(id);
+                }}
+                className={`nodrag block min-w-0 max-w-full truncate rounded text-left text-sm font-medium tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-300 ${
+                  isPlaceholderShown || isEmptyName
+                    ? 'text-stone-400'
+                    : 'cursor-text text-stone-800 hover:text-stone-950'
+                }`}
+                title="Editar nombre"
+              >
+                {isPlaceholderShown
+                  ? ROOT_PLACEHOLDER
+                  : isEmptyName
+                    ? DEFAULT_NAME
+                    : person.display_name}
+              </button>
+              {hasDocument ? (
+                <span
+                  data-testid={`person-doc-${person.id}`}
+                  aria-label="Documentos adjuntos"
+                  title="Documentos adjuntos"
+                  className="inline-flex shrink-0 items-center text-stone-400"
+                >
+                  <Paperclip className="size-3" aria-hidden="true" />
+                </span>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </div>
       {isInvalidTarget && dragFeedback?.reason ? (
         <div
           role="tooltip"
@@ -209,6 +320,15 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonFlowNode>) 
           Soltar para vincular
         </div>
       ) : null}
+      {uploading ? (
+        <span
+          data-testid={`person-uploading-${person.id}`}
+          className="pointer-events-none absolute bottom-1.5 right-2 text-stone-400"
+          aria-label="Subiendo archivo"
+        >
+          <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+        </span>
+      ) : null}
     </>
   );
 
@@ -217,7 +337,11 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonFlowNode>) 
       data-testid={`person-node-${id}`}
       data-person-name={person.display_name}
       data-link-feedback={isValidTarget ? 'valid' : isInvalidTarget ? 'invalid' : undefined}
+      data-file-dropzone={fileDropActive ? 'active' : undefined}
       className="relative w-56"
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
     >
       {isRoot ? (
         <div data-testid="root-card" className={cardClasses}>
