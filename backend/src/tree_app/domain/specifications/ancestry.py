@@ -11,6 +11,50 @@ class AncestryCycleSpecification:
     """Pure rules for keeping the parent->child graph acyclic."""
 
     @staticmethod
+    def find_cycle(edges: Iterable[tuple[UUID, UUID]]) -> list[UUID] | None:
+        """Return the nodes participating in a cycle, or ``None`` when acyclic.
+
+        Uses Kahn's topological sort: nodes that never reach in-degree zero are
+        exactly the nodes involved in (or downstream of) a cycle. Self-edges
+        therefore surface as a one-node "cycle".
+        """
+        adjacency: dict[UUID, set[UUID]] = defaultdict(set)
+        in_degree: dict[UUID, int] = {}
+        nodes: set[UUID] = set()
+        for parent_id, child_id in edges:
+            nodes.add(parent_id)
+            nodes.add(child_id)
+            if child_id not in adjacency[parent_id]:
+                adjacency[parent_id].add(child_id)
+                in_degree[child_id] = in_degree.get(child_id, 0) + 1
+            in_degree.setdefault(parent_id, 0)
+
+        queue = [node for node in nodes if in_degree.get(node, 0) == 0]
+        visited = 0
+        while queue:
+            node = queue.pop()
+            visited += 1
+            for child in adjacency.get(node, set()):
+                in_degree[child] -= 1
+                if in_degree[child] == 0:
+                    queue.append(child)
+        if visited == len(nodes):
+            return None
+        return sorted(
+            (node for node in nodes if in_degree.get(node, 0) > 0), key=str
+        )
+
+    @classmethod
+    def ensure_acyclic(cls, edges: Iterable[tuple[UUID, UUID]]) -> None:
+        """Raise ``AncestryCycleError`` when the whole graph contains a cycle."""
+        cycle = cls.find_cycle(edges)
+        if cycle is not None:
+            raise AncestryCycleError(
+                "Graph contains an ancestry cycle involving "
+                + ", ".join(str(node) for node in cycle)
+            )
+
+    @staticmethod
     def ancestors_of(edges: Iterable[tuple[UUID, UUID]], person_id: UUID) -> set[UUID]:
         """Return all transitive ancestors of ``person_id`` (excluding itself).
 

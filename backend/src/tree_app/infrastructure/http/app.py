@@ -16,6 +16,7 @@ from tree_app.application.ports.embedding import EmbeddingPort
 from tree_app.application.ports.llm import LLMPort
 from tree_app.application.ports.storage import MediaStoragePort
 from tree_app.application.ports.vector import VectorStorePort
+from tree_app.application.resolution.service import ResolutionService
 from tree_app.application.services.graph_service import TreeService
 from tree_app.application.services.readiness import ReadinessService
 from tree_app.infrastructure.ai.factory import (
@@ -42,6 +43,7 @@ from tree_app.infrastructure.http.routes.health import router as health_router
 from tree_app.infrastructure.http.routes.links import router as links_router
 from tree_app.infrastructure.http.routes.media import router as media_router
 from tree_app.infrastructure.http.routes.persons import router as persons_router
+from tree_app.infrastructure.http.routes.resolution import router as resolution_router
 from tree_app.infrastructure.http.routes.sharing import router as sharing_router
 from tree_app.infrastructure.http.routes.snapshots import router as snapshots_router
 from tree_app.infrastructure.http.routes.sources import router as sources_router
@@ -127,6 +129,7 @@ def create_app(
     outbox_processor: OutboxProcessor | None = None,
     llm_provider: LLMPort | None = None,
     ai_query_service: AiQueryService | None = None,
+    resolution_service: ResolutionService | None = None,
 ) -> FastAPI:
     """Create and wire the Tree FastAPI application without connecting to dependencies."""
     resolved_settings = settings if settings is not None else get_settings()
@@ -236,6 +239,18 @@ def create_app(
                 resolved_llm,
                 resolved_settings,
             )
+    resolved_resolution_service: ResolutionService | None = resolution_service
+    if resolved_resolution_service is None and resources is not None:
+        resolved_resolution_service = resources.resolution_service
+    if (
+        resolved_resolution_service is None
+        and resolved_tree_service is not None
+        and resolved_snapshot_service is not None
+        and resolved_vector_store is not None
+    ):
+        resolved_resolution_service = ResolutionService(
+            resolved_tree_service, resolved_snapshot_service, resolved_vector_store
+        )
     app.state.database_resources = resources
     app.state.tree_service = resolved_tree_service
     app.state.share_service = resolved_share_service
@@ -249,6 +264,7 @@ def create_app(
     app.state.outbox_processor = resolved_outbox_processor
     app.state.llm_provider = resolved_llm
     app.state.ai_query_service = resolved_ai_query_service
+    app.state.resolution_service = resolved_resolution_service
 
     app.add_middleware(
         CORSMiddleware,
@@ -275,4 +291,5 @@ def create_app(
     app.include_router(sources_router, prefix=prefix)
     app.include_router(gedcom_router, prefix=prefix)
     app.include_router(ai_router, prefix=prefix)
+    app.include_router(resolution_router, prefix=prefix)
     return app

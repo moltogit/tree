@@ -24,6 +24,8 @@ from tree_app.application.dto import (
     LinkView,
     MediaContentResult,
     MediaUploadTicketResult,
+    MergeCandidateResult,
+    MergePersonsResult,
     QuickCreateResult,
     RestoreSnapshotResult,
     SharedTreeResult,
@@ -1229,6 +1231,79 @@ class FakeAiQueryService:
         )
 
 
+class FakeResolutionService:
+    """In-memory ResolutionService fake for HTTP contract and Schemathesis."""
+
+    def __init__(self, tree_service: FakeTreeService) -> None:
+        self.tree_service = tree_service
+        self.errors: dict[str, Exception] = {}
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def _record(self, method: str, **kwargs: Any) -> None:
+        self.calls.append((method, kwargs))
+        error = self.errors.get(method)
+        if error is not None:
+            raise error
+
+    @staticmethod
+    def _person(tree_id: UUID, *, name: str, person_id: UUID | None = None) -> Person:
+        return Person.create(
+            tree_id,
+            name,
+            now=NOW,
+            person_id=person_id if person_id is not None else uuid4(),
+        )
+
+    async def list_candidates(
+        self,
+        tree_id: UUID,
+        threshold: float = 0.75,
+        limit: int = 20,
+    ) -> list[MergeCandidateResult]:
+        self._record(
+            "list_candidates", tree_id=tree_id, threshold=threshold, limit=limit
+        )
+        person_a = self._person(tree_id, name="José Pérez")
+        person_b = self._person(tree_id, name="Jose Perez")
+        return [
+            MergeCandidateResult(
+                candidate_id=f"{person_a.id}:{person_b.id}",
+                score=0.95,
+                reasons=["name_similarity", "same_birth_date"],
+                confidence="high",
+                person_a=person_a,
+                person_b=person_b,
+            )
+        ]
+
+    async def merge_persons(
+        self,
+        tree_id: UUID,
+        primary_person_id: UUID,
+        secondary_person_id: UUID,
+        *,
+        dry_run: bool = False,
+    ) -> MergePersonsResult:
+        self._record(
+            "merge_persons",
+            tree_id=tree_id,
+            primary_person_id=primary_person_id,
+            secondary_person_id=secondary_person_id,
+            dry_run=dry_run,
+        )
+        primary = self._person(
+            tree_id, name="Persona fusionada", person_id=primary_person_id
+        )
+        return MergePersonsResult(
+            primary_person=primary,
+            secondary_person_id=secondary_person_id,
+            snapshot_id=None if dry_run else uuid4(),
+            undo_token=None if dry_run else str(uuid4()),
+            moved_links=1,
+            dry_run=dry_run,
+        )
+
+
 @pytest.fixture(scope="session")
 def contract_doc() -> dict[str, Any]:
     contract_path = Path(__file__).resolve().parents[3] / "contracts" / "openapi.yaml"
@@ -1278,6 +1353,11 @@ def fake_ai_service(fake_service: FakeTreeService) -> FakeAiQueryService:
 
 
 @pytest.fixture
+def fake_resolution_service(fake_service: FakeTreeService) -> FakeResolutionService:
+    return FakeResolutionService(fake_service)
+
+
+@pytest.fixture
 def app_factory(
     fake_service: FakeTreeService,
     fake_share_service: FakeShareService,
@@ -1286,6 +1366,7 @@ def app_factory(
     fake_source_service: FakeSourceService,
     fake_gedcom_service: FakeGedcomService,
     fake_ai_service: FakeAiQueryService,
+    fake_resolution_service: FakeResolutionService,
 ) -> Callable[..., FastAPI]:
     def _factory(
         *,
@@ -1296,6 +1377,7 @@ def app_factory(
         source_service: FakeSourceService | None = None,
         gedcom_service: FakeGedcomService | None = None,
         ai_query_service: FakeAiQueryService | None = None,
+        resolution_service: FakeResolutionService | None = None,
         readiness: bool = True,
         **settings_overrides: Any,
     ) -> FastAPI:
@@ -1341,6 +1423,12 @@ def app_factory(
             resolved_ai = fake_ai_service
         else:
             resolved_ai = FakeAiQueryService(resolved_tree)
+        if resolution_service is not None:
+            resolved_resolution = resolution_service
+        elif resolved_tree is fake_service:
+            resolved_resolution = fake_resolution_service
+        else:
+            resolved_resolution = FakeResolutionService(resolved_tree)
         return create_app(
             settings=Settings(_env_file=None, **settings_overrides),
             readiness_service=ReadinessService(checkers),
@@ -1351,6 +1439,7 @@ def app_factory(
             source_service=resolved_source,
             gedcom_service=resolved_gedcom,
             ai_query_service=resolved_ai,
+            resolution_service=resolved_resolution,
         )
 
     return _factory

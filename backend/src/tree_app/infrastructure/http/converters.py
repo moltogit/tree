@@ -10,6 +10,8 @@ from tree_app.application.dto import (
     GedcomImportResult,
     LinkView,
     MediaUploadTicketResult,
+    MergeCandidateResult,
+    MergePersonsResult,
     QuickCreateResult,
     RestoreSnapshotResult,
     SharedTreeResult,
@@ -48,9 +50,13 @@ from tree_app.infrastructure.http.schemas import (
     MediaObject,
     MediaRole,
     MediaUploadTicket,
+    MergeCandidate,
+    MergeConfidence,
+    MergePersonsResponse,
     Person,
     Point,
     QuickCreatePersonResponse,
+    ResolutionCandidatesResponse,
     RestoreSnapshotResponse,
     SharedPrivacyPolicy,
     SharedTreeResponse,
@@ -388,4 +394,43 @@ def gedcom_export_result_to_schema(
         filename=result.filename,
         gedcom=result.gedcom,
         version=GedcomVersion(result.version),
+    )
+
+
+def merge_candidate_to_schema(
+    candidate: MergeCandidateResult, settings: Settings
+) -> MergeCandidate:
+    """Convert an application merge candidate into its contract schema."""
+    return MergeCandidate(
+        id=candidate.candidate_id,
+        score=candidate.score,
+        reasons=list(candidate.reasons),
+        confidence=MergeConfidence(candidate.confidence),
+        person_a=person_to_schema(candidate.person_a, settings),
+        person_b=person_to_schema(candidate.person_b, settings),
+    )
+
+
+def resolution_candidates_response(
+    candidates: list[MergeCandidateResult], settings: Settings
+) -> ResolutionCandidatesResponse:
+    """Build the list-candidates HTTP response."""
+    return ResolutionCandidatesResponse(
+        candidates=[
+            merge_candidate_to_schema(candidate, settings) for candidate in candidates
+        ]
+    )
+
+
+def merge_persons_response(
+    result: MergePersonsResult, settings: Settings
+) -> MergePersonsResponse:
+    """Build the merge-persons HTTP response."""
+    return MergePersonsResponse(
+        primary_person=person_to_schema(result.primary_person, settings),
+        secondary_person_id=result.secondary_person_id,
+        snapshot_id=result.snapshot_id,
+        undo_token=result.undo_token,
+        moved_links=result.moved_links,
+        dry_run=result.dry_run,
     )

@@ -322,6 +322,7 @@ class UndoAction(StrEnum):
     DELETE_PERSON = "delete_person"
     CREATE_LINK = "create_link"
     DELETE_LINK = "delete_link"
+    MERGE_PERSONS = "merge_persons"
 
 
 class UndoResponse(BaseModel):
@@ -624,6 +625,58 @@ class AiCitation(BaseModel):
     person_id: UUID | None
     source_id: UUID | None
     label: str
+
+
+class MergeConfidence(StrEnum):
+    """Resolution confidence contract values."""
+
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class MergeCandidate(BaseModel):
+    """MergeCandidate contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=200)
+    score: float = Field(ge=0, le=1)
+    reasons: list[str]
+    confidence: MergeConfidence
+    person_a: Person
+    person_b: Person
+
+
+class ResolutionCandidatesResponse(BaseModel):
+    """ResolutionCandidatesResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    candidates: list[MergeCandidate]
+
+
+class MergePersonsRequest(BaseModel):
+    """MergePersonsRequest contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    primary_person_id: UUID
+    secondary_person_id: UUID
+    dry_run: bool = False
+
+
+class MergePersonsResponse(BaseModel):
+    """MergePersonsResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    primary_person: Person
+    secondary_person_id: UUID
+    snapshot_id: UUID | None
+    undo_token: str | None
+    moved_links: int = Field(ge=0)
+    dry_run: bool
 
 
 CreateTreeResponse.model_rebuild()

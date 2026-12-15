@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import Request
 
 from tree_app.application.ai.query_service import AiQueryService
+from tree_app.application.resolution.service import ResolutionService
 from tree_app.application.services.graph_service import TreeService
 from tree_app.infrastructure.auth.service import ShareService
 from tree_app.infrastructure.config import Settings
@@ -67,6 +68,21 @@ def get_ai_query_service(request: Request) -> AiQueryService:
             status=503,
             title="Service Unavailable",
             detail="AI query service is not configured",
+            code="provider_unavailable",
+        )
+    return service
+
+
+def get_resolution_service(request: Request) -> ResolutionService:
+    """Resolve the semantic duplicate resolution service from app state."""
+    service: ResolutionService | None = getattr(
+        request.app.state, "resolution_service", None
+    )
+    if service is None:
+        raise ApiProblem(
+            status=503,
+            title="Service Unavailable",
+            detail="Resolution service is not configured",
             code="provider_unavailable",
         )
     return service
