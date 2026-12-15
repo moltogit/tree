@@ -1,8 +1,13 @@
-"""HTTP response schemas aligned with contracts/openapi.yaml."""
+"""HTTP schemas aligned with contracts/openapi.yaml (contract v1)."""
 
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
 from typing import Any, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from tree_app import SERVICE_NAME, __version__
 from tree_app.domain.value_objects.readiness import CheckState, ReadinessState
@@ -35,4 +40,298 @@ class ProblemDetails(BaseModel):
     status: int = Field(ge=400, le=599)
     detail: str | None = None
     instance: str | None = None
+    code: str | None = None
     errors: list[dict[str, Any]] | None = None
+
+
+class Point(BaseModel):
+    """Point contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    x: float
+    y: float
+
+
+class FuzzyDateQualifier(StrEnum):
+    """FuzzyDate qualifier values."""
+
+    EXACT = "exact"
+    ABOUT = "about"
+    BEFORE = "before"
+    AFTER = "after"
+    BETWEEN = "between"
+    UNKNOWN = "unknown"
+
+
+class FuzzyDatePrecision(StrEnum):
+    """FuzzyDate precision values."""
+
+    YEAR = "year"
+    MONTH = "month"
+    DAY = "day"
+    UNKNOWN = "unknown"
+
+
+class FuzzyDate(BaseModel):
+    """FuzzyDate contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    raw: str = Field(min_length=1, max_length=120)
+    qualifier: FuzzyDateQualifier = FuzzyDateQualifier.EXACT
+    precision: FuzzyDatePrecision = FuzzyDatePrecision.YEAR
+    year: int | None = None
+    month: int | None = Field(default=None, ge=1, le=12)
+    day: int | None = Field(default=None, ge=1, le=31)
+    end_year: int | None = None
+    end_month: int | None = Field(default=None, ge=1, le=12)
+    end_day: int | None = Field(default=None, ge=1, le=31)
+
+
+class Gender(StrEnum):
+    """Gender contract schema values."""
+
+    UNKNOWN = "unknown"
+    MALE = "male"
+    FEMALE = "female"
+    OTHER = "other"
+
+
+class Tree(BaseModel):
+    """Tree contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    name: str = Field(min_length=1, max_length=200)
+    created_at: datetime
+    updated_at: datetime
+
+
+class TreeListResponse(BaseModel):
+    """TreeListResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    trees: list[Tree]
+
+
+class CreateTreeRequest(BaseModel):
+    """CreateTreeRequest contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(default="Mi árbol", min_length=1, max_length=200)
+    create_root_person: bool = True
+
+
+class CreateTreeResponse(BaseModel):
+    """CreateTreeResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tree: Tree
+    root_person: Person | None
+
+
+class UpdateTreeRequest(BaseModel):
+    """UpdateTreeRequest contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+
+
+class Person(BaseModel):
+    """Person contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    tree_id: UUID
+    display_name: str = Field(min_length=1, max_length=200)
+    gender: Gender
+    birth_date: FuzzyDate | None
+    death_date: FuzzyDate | None
+    birth_place: str | None = Field(max_length=200)
+    death_place: str | None = Field(max_length=200)
+    notes: str | None = Field(max_length=10000)
+    position: Point | None
+    is_living: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class Union(BaseModel):
+    """Union contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    tree_id: UUID
+    partners: list[UUID] = Field(max_length=2)
+    children: list[UUID]
+    created_at: datetime
+    updated_at: datetime
+
+
+class LinkKind(StrEnum):
+    """Link kind contract values."""
+
+    PARTNER = "partner"
+    PARENT_CHILD = "parent_child"
+
+
+class Link(BaseModel):
+    """Link contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=512)
+    tree_id: UUID
+    kind: LinkKind
+    source_person_id: UUID
+    target_person_id: UUID
+    union_id: UUID | None
+
+
+class SubgraphResponse(BaseModel):
+    """SubgraphResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tree: Tree
+    persons: list[Person]
+    unions: list[Union]
+    links: list[Link]
+
+
+class RelationKind(StrEnum):
+    """Quick-create relation kinds."""
+
+    PARENT = "parent"
+    PARTNER = "partner"
+    CHILD = "child"
+
+
+class QuickCreatePersonRequest(BaseModel):
+    """QuickCreatePersonRequest contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str = Field(default="", max_length=200)
+    position: Point | None = None
+    relative_to_person_id: UUID | None = None
+    relation_kind: RelationKind | None = None
+
+    @model_validator(mode="after")
+    def _relation_kind_required_with_relative(self) -> QuickCreatePersonRequest:
+        if self.relative_to_person_id is not None and self.relation_kind is None:
+            raise ValueError("relation_kind is required when relative_to_person_id is set")
+        return self
+
+
+class QuickCreatePersonResponse(BaseModel):
+    """QuickCreatePersonResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    person: Person
+    links: list[Link]
+    union: Union | None
+    undo_token: str = Field(min_length=1)
+
+
+class UpdatePersonRequest(BaseModel):
+    """UpdatePersonRequest contract schema (partial PATCH payload)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str | None = Field(default=None, min_length=1, max_length=200)
+    gender: Gender | None = None
+    birth_date: FuzzyDate | None = None
+    death_date: FuzzyDate | None = None
+    birth_place: str | None = Field(default=None, max_length=200)
+    death_place: str | None = Field(default=None, max_length=200)
+    notes: str | None = Field(default=None, max_length=10000)
+    position: Point | None = None
+
+    @model_validator(mode="after")
+    def _reject_null_for_non_nullable_fields(self) -> UpdatePersonRequest:
+        fields_set = self.model_fields_set
+        if "display_name" in fields_set and self.display_name is None:
+            raise ValueError("display_name must not be null")
+        if "gender" in fields_set and self.gender is None:
+            raise ValueError("gender must not be null")
+        return self
+
+
+class UpdatePersonResponse(BaseModel):
+    """UpdatePersonResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    person: Person
+    undo_token: str | None
+
+
+class DeletePersonResponse(BaseModel):
+    """DeletePersonResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    deleted_person_id: UUID
+    undo_token: str
+
+
+class CreateLinkRequest(BaseModel):
+    """CreateLinkRequest contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: LinkKind
+    person_id: UUID
+    other_person_id: UUID
+
+
+class CreateLinkResponse(BaseModel):
+    """CreateLinkResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    link: Link
+    union: Union | None
+    undo_token: str
+
+
+class DeleteLinkResponse(BaseModel):
+    """DeleteLinkResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    deleted_link_id: str
+    undo_token: str
+
+
+class UndoAction(StrEnum):
+    """Undo action contract values."""
+
+    QUICK_CREATE = "quick_create"
+    UPDATE_PERSON = "update_person"
+    DELETE_PERSON = "delete_person"
+    CREATE_LINK = "create_link"
+    DELETE_LINK = "delete_link"
+
+
+class UndoResponse(BaseModel):
+    """UndoResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    undone: bool
+    action: UndoAction
+    tree_id: UUID
+
+
+CreateTreeResponse.model_rebuild()
