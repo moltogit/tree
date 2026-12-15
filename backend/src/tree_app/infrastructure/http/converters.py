@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
-from tree_app.application.dto import LinkView, SubgraphView
+from tree_app.application.dto import (
+    CreateLinkResult,
+    DeleteLinkResult,
+    DeletePersonResult,
+    LinkView,
+    QuickCreateResult,
+    SharedTreeResult,
+    SubgraphView,
+    UndoResult,
+    UpdatePersonResult,
+)
 from tree_app.domain.entities.person import Person as DomainPerson
 from tree_app.domain.entities.tree import Tree as DomainTree
 from tree_app.domain.entities.union import Union as DomainUnion
+from tree_app.domain.security import ShareLink as DomainShareLink
 from tree_app.domain.value_objects.fuzzy_date import FuzzyDate as DomainFuzzyDate
 from tree_app.domain.value_objects.person_values import (
     Gender as DomainGender,
@@ -15,6 +26,9 @@ from tree_app.domain.value_objects.person_values import (
 )
 from tree_app.infrastructure.config import Settings
 from tree_app.infrastructure.http.schemas import (
+    CreateLinkResponse,
+    DeleteLinkResponse,
+    DeletePersonResponse,
     FuzzyDate,
     FuzzyDatePrecision,
     FuzzyDateQualifier,
@@ -23,9 +37,18 @@ from tree_app.infrastructure.http.schemas import (
     LinkKind,
     Person,
     Point,
+    QuickCreatePersonResponse,
+    SharedPrivacyPolicy,
+    SharedTreeResponse,
+    ShareLink,
+    ShareRole,
     SubgraphResponse,
     Tree,
+    UndoAction,
+    UndoResponse,
     Union,
+    UpdatePersonRequest,
+    UpdatePersonResponse,
 )
 
 
@@ -138,4 +161,121 @@ def subgraph_to_schema(view: SubgraphView, settings: Settings) -> SubgraphRespon
         persons=[person_to_schema(person, settings) for person in view.persons],
         unions=[union_to_schema(union) for union in view.unions],
         links=[link_to_schema(link) for link in view.links],
+    )
+
+
+def share_link_to_schema(
+    share: DomainShareLink, settings: Settings
+) -> ShareLink:
+    """Convert a domain ShareLink into its contract schema with public URL."""
+    base_url = settings.public_base_url.rstrip("/")
+    return ShareLink(
+        id=share.id,
+        tree_id=share.tree_id,
+        role=ShareRole(share.role.value),
+        redact_living=share.redact_living,
+        token=share.token,
+        url=f"{base_url}/share/{share.token}",
+        created_at=share.created_at,
+        expires_at=share.expires_at,
+        revoked_at=share.revoked_at,
+    )
+
+
+def shared_tree_to_schema(
+    result: SharedTreeResult, settings: Settings
+) -> SharedTreeResponse:
+    """Convert a SharedTreeResult into its contract schema."""
+    view = result.subgraph
+    return SharedTreeResponse(
+        tree=tree_to_schema(view.tree),
+        persons=[person_to_schema(person, settings) for person in view.persons],
+        unions=[union_to_schema(union) for union in view.unions],
+        links=[link_to_schema(link) for link in view.links],
+        role=ShareRole(result.role),
+        redacted_person_ids=list(result.redacted_person_ids),
+        policy=SharedPrivacyPolicy(redact_living=result.redact_living),
+    )
+
+
+def quick_create_response(
+    result: QuickCreateResult, settings: Settings
+) -> QuickCreatePersonResponse:
+    """Build a quick-create HTTP response from its use-case result."""
+    return QuickCreatePersonResponse(
+        person=person_to_schema(result.person, settings),
+        links=[link_to_schema(link) for link in result.links],
+        union=(union_to_schema(result.union) if result.union is not None else None),
+        undo_token=result.undo_token,
+    )
+
+
+def update_person_response(
+    result: UpdatePersonResult, settings: Settings
+) -> UpdatePersonResponse:
+    """Build an update-person HTTP response from its use-case result."""
+    return UpdatePersonResponse(
+        person=person_to_schema(result.person, settings),
+        undo_token=result.undo_token,
+    )
+
+
+def update_person_changes_from_schema(
+    payload: UpdatePersonRequest,
+) -> dict[str, object]:
+    """Translate a PATCH payload into the domain change mapping."""
+    changes: dict[str, object] = {}
+    fields_set = payload.model_fields_set
+    if "display_name" in fields_set:
+        assert payload.display_name is not None
+        changes["display_name"] = payload.display_name
+    if "gender" in fields_set:
+        assert payload.gender is not None
+        changes["gender"] = gender_from_schema(payload.gender)
+    if "birth_date" in fields_set:
+        changes["birth_date"] = fuzzy_date_from_schema(payload.birth_date)
+    if "death_date" in fields_set:
+        changes["death_date"] = fuzzy_date_from_schema(payload.death_date)
+    if "birth_place" in fields_set:
+        changes["birth_place"] = payload.birth_place
+    if "death_place" in fields_set:
+        changes["death_place"] = payload.death_place
+    if "notes" in fields_set:
+        changes["notes"] = payload.notes
+    if "position" in fields_set:
+        changes["position"] = point_from_schema(payload.position)
+    return changes
+
+
+def delete_person_response(result: DeletePersonResult) -> DeletePersonResponse:
+    """Build a delete-person HTTP response."""
+    return DeletePersonResponse(
+        deleted_person_id=result.deleted_person_id,
+        undo_token=result.undo_token,
+    )
+
+
+def create_link_response(result: CreateLinkResult) -> CreateLinkResponse:
+    """Build a create-link HTTP response."""
+    return CreateLinkResponse(
+        link=link_to_schema(result.link),
+        union=(union_to_schema(result.union) if result.union is not None else None),
+        undo_token=result.undo_token,
+    )
+
+
+def delete_link_response(result: DeleteLinkResult) -> DeleteLinkResponse:
+    """Build a delete-link HTTP response."""
+    return DeleteLinkResponse(
+        deleted_link_id=result.deleted_link_id,
+        undo_token=result.undo_token,
+    )
+
+
+def undo_response(result: UndoResult) -> UndoResponse:
+    """Build an undo HTTP response."""
+    return UndoResponse(
+        undone=result.undone,
+        action=UndoAction(result.action),
+        tree_id=result.tree_id,
     )

@@ -7,8 +7,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Path, Request
 
+from tree_app.infrastructure.http.converters import undo_response
 from tree_app.infrastructure.http.dependencies import get_tree_service
-from tree_app.infrastructure.http.schemas import UndoAction, UndoResponse
+from tree_app.infrastructure.http.schemas import UndoResponse
 
 router = APIRouter(tags=["undo"])
 
@@ -26,8 +27,4 @@ async def undo_operation(
 ) -> UndoResponse:
     service = get_tree_service(request)
     result = await service.undo(tree_id, undo_token)
-    return UndoResponse(
-        undone=result.undone,
-        action=UndoAction(result.action),
-        tree_id=result.tree_id,
-    )
+    return undo_response(result)

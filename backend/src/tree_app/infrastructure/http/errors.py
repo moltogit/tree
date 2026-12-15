@@ -16,8 +16,11 @@ from tree_app.domain.errors import (
     ChronologicalInconsistencyError,
     ConflictError,
     DomainError,
+    ForbiddenError,
     NotFoundError,
     SelfRelationshipError,
+    ShareExpiredError,
+    ShareRevokedError,
     TreeMismatchError,
     ValidationError,
 )
@@ -146,6 +149,12 @@ async def api_problem_handler(request: Request, exc: Exception) -> Response:
 def _domain_problem(exc: DomainError) -> tuple[int, str, str]:
     if isinstance(exc, NotFoundError):
         return 404, "Not Found", exc.code
+    if isinstance(exc, ForbiddenError):
+        return 403, "Forbidden", exc.code
+    if isinstance(exc, ShareExpiredError):
+        return 410, "Gone", exc.code
+    if isinstance(exc, ShareRevokedError):
+        return 410, "Gone", exc.code
     if isinstance(exc, AncestryCycleError):
         return 409, "Conflict", "ancestry_cycle"
     if isinstance(exc, SelfRelationshipError):
@@ -193,6 +202,9 @@ _DOMAIN_ERROR_TYPES: tuple[type[Exception], ...] = (
     ChronologicalInconsistencyError,
     ConflictError,
     TreeMismatchError,
+    ForbiddenError,
+    ShareExpiredError,
+    ShareRevokedError,
 )
 
 

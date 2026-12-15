@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -19,6 +20,7 @@ from tree_app.application.dto import (
     DeletePersonResult,
     LinkView,
     QuickCreateResult,
+    SharedTreeResult,
     SubgraphView,
     UndoResult,
     UpdatePersonResult,
@@ -29,17 +31,24 @@ from tree_app.application.link_ids import (
 )
 from tree_app.application.services.readiness import ReadinessService
 from tree_app.domain import (
+    ForbiddenError,
     FuzzyDate,
     Gender,
     NotFoundError,
     Person,
     Point,
     SelfRelationshipError,
+    ShareExpiredError,
+    ShareLink,
+    ShareRevokedError,
+    ShareRole,
     Tree,
     Union,
     ValidationError,
 )
+from tree_app.domain.security import LivingPersonRedactionPolicy
 from tree_app.domain.value_objects.readiness import CheckState
+from tree_app.infrastructure.auth.tokens import generate_share_token
 from tree_app.infrastructure.config import Settings
 from tree_app.infrastructure.http import create_app
 
@@ -355,6 +364,263 @@ class FakeTreeService:
         return UndoResult(undone=True, action=action, tree_id=tree_id)
 
 
+class FakeShareService:
+    """In-memory ShareService fake for HTTP contract and Schemathesis tests."""
+
+    def __init__(self, tree_service: FakeTreeService) -> None:
+        self.tree_service = tree_service
+        self.shares_by_id: dict[UUID, ShareLink] = {}
+        self.shares_by_token: dict[str, ShareLink] = {}
+        self.errors: dict[str, Exception] = {}
+        self.token_errors: dict[str, Exception] = {}
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def _record(self, method: str, **kwargs: Any) -> None:
+        self.calls.append((method, kwargs))
+        error = self.errors.get(method)
+        if error is not None:
+            raise error
+
+    @staticmethod
+    def _redaction_policy() -> LivingPersonRedactionPolicy:
+        return LivingPersonRedactionPolicy(age_years=100)
+
+    def seed_share(
+        self,
+        tree_id: UUID,
+        *,
+        token: str | None = None,
+        role: ShareRole = ShareRole.EDITOR,
+        redact_living: bool = True,
+        expires_at: datetime | None = None,
+        revoked_at: datetime | None = None,
+    ) -> ShareLink:
+        share = ShareLink(
+            id=uuid4(),
+            tree_id=tree_id,
+            token=token if token is not None else generate_share_token(),
+            role=role,
+            redact_living=redact_living,
+            created_at=NOW,
+            expires_at=expires_at,
+            revoked_at=revoked_at,
+        )
+        self.shares_by_id[share.id] = share
+        self.shares_by_token[share.token] = share
+        return share
+
+    def _store(self, share: ShareLink) -> ShareLink:
+        self.shares_by_id[share.id] = share
+        self.shares_by_token[share.token] = share
+        return share
+
+    def _resolve(self, token: str, *, require_editor: bool = False) -> ShareLink:
+        if token in self.token_errors:
+            raise self.token_errors[token]
+        if not token or not token.strip() or len(token) > 128:
+            raise NotFoundError("Share link not found", code="share_not_found")
+        share = self.shares_by_token.get(token)
+        if share is None:
+            # Schemathesis generates arbitrary tokens; keep them valid and active
+            # so every implemented sharing operation can be exercised.
+            tree_id = next(iter(self.tree_service.trees), uuid4())
+            share = self.seed_share(tree_id, token=token, role=ShareRole.EDITOR)
+        if share.revoked_at is not None:
+            raise ShareRevokedError(
+                "Share link has been revoked", code="share_revoked"
+            )
+        if share.expires_at is not None and share.expires_at <= datetime.now(UTC):
+            raise ShareExpiredError("Share link has expired", code="share_expired")
+        if require_editor and share.role is not ShareRole.EDITOR:
+            raise ForbiddenError("Editor role required", code="forbidden")
+        return share
+
+    def _redact(self, person: Person, share: ShareLink) -> Person:
+        if not share.redact_living:
+            return person
+        redacted, _ = self._redaction_policy().redact_person(person)
+        return redacted
+
+    async def create_share(
+        self,
+        tree_id: UUID,
+        *,
+        role: str = "viewer",
+        redact_living: bool = True,
+        expires_in_days: int | None = None,
+    ) -> ShareLink:
+        self._record(
+            "create_share",
+            tree_id=tree_id,
+            role=role,
+            redact_living=redact_living,
+            expires_in_days=expires_in_days,
+        )
+        try:
+            parsed_role = ShareRole(role)
+        except ValueError as exc:
+            raise ValidationError("role must be viewer or editor") from exc
+        if expires_in_days is not None and not 1 <= expires_in_days <= 3650:
+            raise ValidationError("expires_in_days must be between 1 and 3650")
+        await self.tree_service.get_tree(tree_id)
+        now = datetime.now(UTC)
+        expires_at = (
+            now + timedelta(days=expires_in_days)
+            if expires_in_days is not None
+            else None
+        )
+        share = ShareLink(
+            id=uuid4(),
+            tree_id=tree_id,
+            token=generate_share_token(),
+            role=parsed_role,
+            redact_living=redact_living,
+            created_at=now,
+            expires_at=expires_at,
+        )
+        return self._store(share)
+
+    async def list_shares(self, tree_id: UUID) -> list[ShareLink]:
+        self._record("list_shares", tree_id=tree_id)
+        shares = [
+            share for share in self.shares_by_id.values() if share.tree_id == tree_id
+        ]
+        return sorted(shares, key=lambda item: (item.created_at, str(item.id)), reverse=True)
+
+    async def revoke_share(self, tree_id: UUID, share_id: UUID) -> ShareLink:
+        self._record("revoke_share", tree_id=tree_id, share_id=share_id)
+        share = self.shares_by_id.get(share_id)
+        if share is None or share.tree_id != tree_id:
+            raise NotFoundError("Share link not found", code="share_not_found")
+        if share.revoked_at is not None:
+            return share
+        revoked = replace(share, revoked_at=datetime.now(UTC))
+        return self._store(revoked)
+
+    async def resolve_active_share(
+        self, token: str, *, require_editor: bool = False
+    ) -> ShareLink:
+        self._record(
+            "resolve_active_share", token=token, require_editor=require_editor
+        )
+        return self._resolve(token, require_editor=require_editor)
+
+    async def get_shared_tree(self, token: str) -> SharedTreeResult:
+        self._record("get_shared_tree", token=token)
+        share = self._resolve(token)
+        subgraph = await self.tree_service.get_subgraph(share.tree_id)
+        redacted_ids: list[UUID] = []
+        if share.redact_living:
+            persons, redacted_ids = self._redaction_policy().redact_persons(
+                subgraph.persons
+            )
+            subgraph = SubgraphView(
+                tree=subgraph.tree,
+                persons=persons,
+                unions=subgraph.unions,
+                links=subgraph.links,
+            )
+        return SharedTreeResult(
+            share=share,
+            subgraph=subgraph,
+            redacted_person_ids=redacted_ids,
+            role=share.role.value,
+            redact_living=share.redact_living,
+        )
+
+    async def quick_create_shared_person(
+        self,
+        token: str,
+        *,
+        display_name: str | None = None,
+        position: Point | None = None,
+        relative_to_person_id: UUID | None = None,
+        relation_kind: str | None = None,
+    ) -> QuickCreateResult:
+        self._record(
+            "quick_create_shared_person",
+            token=token,
+            display_name=display_name,
+            position=position,
+            relative_to_person_id=relative_to_person_id,
+            relation_kind=relation_kind,
+        )
+        share = self._resolve(token, require_editor=True)
+        result = await self.tree_service.quick_create_person(
+            share.tree_id,
+            display_name=display_name,
+            position=position,
+            relative_to_person_id=relative_to_person_id,
+            relation_kind=relation_kind,
+        )
+        return QuickCreateResult(
+            person=self._redact(result.person, share),
+            links=result.links,
+            union=result.union,
+            undo_token=result.undo_token,
+        )
+
+    async def update_shared_person(
+        self, token: str, person_id: UUID, changes: Mapping[str, object]
+    ) -> UpdatePersonResult:
+        self._record(
+            "update_shared_person",
+            token=token,
+            person_id=person_id,
+            changes=dict(changes),
+        )
+        share = self._resolve(token, require_editor=True)
+        result = await self.tree_service.update_person(person_id, changes)
+        return UpdatePersonResult(
+            person=self._redact(result.person, share),
+            undo_token=result.undo_token,
+        )
+
+    async def delete_shared_person(
+        self, token: str, person_id: UUID
+    ) -> DeletePersonResult:
+        self._record("delete_shared_person", token=token, person_id=person_id)
+        self._resolve(token, require_editor=True)
+        return await self.tree_service.delete_person(person_id)
+
+    async def create_shared_link(
+        self,
+        token: str,
+        *,
+        kind: str,
+        person_id: UUID,
+        other_person_id: UUID,
+    ) -> CreateLinkResult:
+        self._record(
+            "create_shared_link",
+            token=token,
+            kind=kind,
+            person_id=person_id,
+            other_person_id=other_person_id,
+        )
+        share = self._resolve(token, require_editor=True)
+        return await self.tree_service.create_link(
+            share.tree_id,
+            kind=kind,
+            person_id=person_id,
+            other_person_id=other_person_id,
+        )
+
+    async def delete_shared_link(self, token: str, link_id: str) -> DeleteLinkResult:
+        self._record("delete_shared_link", token=token, link_id=link_id)
+        share = self._resolve(token, require_editor=True)
+        return await self.tree_service.delete_link(share.tree_id, link_id)
+
+    async def undo_shared_operation(
+        self, token: str, undo_token: str
+    ) -> UndoResult:
+        self._record(
+            "undo_shared_operation", token=token, undo_token=undo_token
+        )
+        share = self._resolve(token, require_editor=True)
+        return await self.tree_service.undo(share.tree_id, undo_token)
+
+
 @pytest.fixture(scope="session")
 def contract_doc() -> dict[str, Any]:
     contract_path = Path(__file__).resolve().parents[3] / "contracts" / "openapi.yaml"
@@ -369,22 +635,37 @@ def fake_service() -> FakeTreeService:
 
 
 @pytest.fixture
+def fake_share_service(fake_service: FakeTreeService) -> FakeShareService:
+    return FakeShareService(fake_service)
+
+
+@pytest.fixture
 def app_factory(
     fake_service: FakeTreeService,
+    fake_share_service: FakeShareService,
 ) -> Callable[..., FastAPI]:
     def _factory(
         *,
         tree_service: FakeTreeService | None = None,
+        share_service: FakeShareService | None = None,
         readiness: bool = True,
         **settings_overrides: Any,
     ) -> FastAPI:
         checkers: list[StaticChecker] = []
         if readiness:
             checkers = [StaticChecker("database", CheckState.OK)]
+        resolved_tree = tree_service if tree_service is not None else fake_service
+        if share_service is not None:
+            resolved_share = share_service
+        elif resolved_tree is fake_service:
+            resolved_share = fake_share_service
+        else:
+            resolved_share = FakeShareService(resolved_tree)
         return create_app(
             settings=Settings(_env_file=None, **settings_overrides),
             readiness_service=ReadinessService(checkers),
-            tree_service=tree_service if tree_service is not None else fake_service,
+            tree_service=resolved_tree,
+            share_service=resolved_share,
         )
 
     return _factory

@@ -334,4 +334,75 @@ class UndoResponse(BaseModel):
     tree_id: UUID
 
 
+class ShareRole(StrEnum):
+    """Share link capability role."""
+
+    VIEWER = "viewer"
+    EDITOR = "editor"
+
+
+class ShareLink(BaseModel):
+    """ShareLink contract schema (share-link with ready-to-copy URL)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    tree_id: UUID
+    role: ShareRole
+    redact_living: bool
+    token: str
+    url: str
+    created_at: datetime
+    expires_at: datetime | None
+    revoked_at: datetime | None
+
+
+class CreateShareLinkRequest(BaseModel):
+    """CreateShareLinkRequest contract schema (secure defaults)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: ShareRole = ShareRole.VIEWER
+    redact_living: bool = True
+    expires_in_days: int | None = Field(default=None, ge=1, le=3650)
+
+
+class CreateShareLinkResponse(BaseModel):
+    """CreateShareLinkResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    share: ShareLink
+
+
+class ShareListResponse(BaseModel):
+    """ShareListResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    shares: list[ShareLink]
+
+
+class SharedPrivacyPolicy(BaseModel):
+    """SharedPrivacyPolicy contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    redact_living: bool
+
+
+class SharedTreeResponse(BaseModel):
+    """SharedTreeResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tree: Tree
+    persons: list[Person]
+    unions: list[Union]
+    links: list[Link]
+    role: ShareRole
+    redacted_person_ids: list[UUID]
+    policy: SharedPrivacyPolicy
+
+
 CreateTreeResponse.model_rebuild()

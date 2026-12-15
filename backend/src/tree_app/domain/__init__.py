@@ -12,10 +12,18 @@ from tree_app.domain.errors import (
 )
 from tree_app.domain.errors import ConflictError as ConflictError
 from tree_app.domain.errors import DomainError as DomainError
+from tree_app.domain.errors import ForbiddenError as ForbiddenError
 from tree_app.domain.errors import NotFoundError as NotFoundError
 from tree_app.domain.errors import SelfRelationshipError as SelfRelationshipError
+from tree_app.domain.errors import ShareExpiredError as ShareExpiredError
+from tree_app.domain.errors import ShareRevokedError as ShareRevokedError
 from tree_app.domain.errors import TreeMismatchError as TreeMismatchError
 from tree_app.domain.errors import ValidationError as ValidationError
+from tree_app.domain.security import (
+    LivingPersonRedactionPolicy as LivingPersonRedactionPolicy,
+)
+from tree_app.domain.security import ShareLink as ShareLink
+from tree_app.domain.security import ShareRole as ShareRole
 from tree_app.domain.specifications.ancestry import (
     AncestryCycleSpecification as AncestryCycleSpecification,
 )
@@ -46,15 +54,21 @@ __all__ = [
     "ChronologicalInconsistencyError",
     "ConflictError",
     "DomainError",
+    "ForbiddenError",
     "FuzzyDate",
     "FuzzyDatePrecision",
     "FuzzyDateQualifier",
     "Gender",
+    "LivingPersonRedactionPolicy",
     "NotFoundError",
     "Person",
     "Point",
     "ReadinessState",
     "SelfRelationshipError",
+    "ShareExpiredError",
+    "ShareLink",
+    "ShareRevokedError",
+    "ShareRole",
     "Tree",
     "TreeMismatchError",
     "Union",
