@@ -1,7 +1,7 @@
 {
   "repo": "https://github.com/moltogit/tree",
   "ux_policy_file": ".agent/UX-RULES.md",
-  "current_wave": 3,
+  "current_wave": 4,
   "max_retries_per_milestone": 3,
   "status": "in_progress",
   "waves": [
@@ -148,8 +148,8 @@
     {
       "id": 4,
       "branch": "wave/4-extensions-hardening",
-      "status": "pending",
-      "contract_frozen": false,
+      "status": "in_progress",
+      "contract_frozen": true,
       "milestones": [
         {
           "id": "W4-M1",

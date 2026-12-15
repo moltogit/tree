@@ -1,14 +1,8 @@
 openapi: 3.1.0
 info:
   title: Tree API
-  version: 0.3.0
-  description: 'API de la plataforma genealógica Tree (contrato v1 — Ola 1: núcleo del grafo y UX
-
-    de manipulación directa). Contrato fuente única de verdad; los tipos TS del frontend
-
-    se generan desde aquí.
-
-    '
+  version: 0.4.0
+  description: 'API de la plataforma genealógica Tree (contrato v4 — Ola 4: analíticas interactivas, conector externo y hardening). Contrato fuente única de verdad; los tipos TS del frontend se generan desde aquí.'
 servers:
 - url: /api/v1
   description: Prefijo por defecto
@@ -25,6 +19,8 @@ tags:
 - name: gedcom
 - name: ai
 - name: resolution
+- name: analytics
+- name: connectors
 paths:
   /health:
     get:
@@ -907,6 +903,102 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MergePersonsResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/analytics/kinship:
+    parameters:
+    - &id004
+      $ref: '#/components/parameters/TreeId'
+    get:
+      operationId: getKinship
+      tags:
+      - analytics
+      summary: Calcular parentesco y camino mínimo entre dos personas
+      parameters:
+      - name: person_a_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: person_b_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Parentesco
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KinshipResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/analytics/timeline:
+    parameters:
+    - *id004
+    get:
+      operationId: getTimeline
+      tags:
+      - analytics
+      summary: Timeline cronológico del árbol
+      responses:
+        '200':
+          description: Eventos cronológicos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimelineResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/analytics/origins:
+    parameters:
+    - *id004
+    get:
+      operationId: getOrigins
+      tags:
+      - analytics
+      summary: Agregado geográfico de orígenes
+      responses:
+        '200':
+          description: Orígenes agregados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OriginsResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /trees/{tree_id}/connectors/external/search:
+    parameters:
+    - *id004
+    get:
+      operationId: searchExternalConnector
+      tags:
+      - connectors
+      summary: Buscar personas en conector genealógico externo (ACL/sandbox)
+      parameters:
+      - name: query
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+      - name: provider
+        in: query
+        required: false
+        schema:
+          type: string
+          default: sandbox
+      responses:
+        '200':
+          description: Resultados externos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalSearchResponse'
         default:
           $ref: '#/components/responses/Problem'
 components:
@@ -2115,3 +2207,193 @@ components:
           minimum: 0
         dry_run:
           type: boolean
+    KinshipResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - person_a_id
+      - person_b_id
+      - related
+      - relationship
+      - description
+      - degree
+      - path_person_ids
+      - path_link_ids
+      properties:
+        person_a_id:
+          type: string
+          format: uuid
+        person_b_id:
+          type: string
+          format: uuid
+        related:
+          type: boolean
+        relationship:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 300
+        degree:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+        path_person_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        path_link_ids:
+          type: array
+          items:
+            type: string
+    TimelineEvent:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - person_id
+      - person_name
+      - type
+      - date_raw
+      - year
+      - place
+      - label
+      properties:
+        id:
+          type: string
+        person_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        person_name:
+          type: string
+        type:
+          type: string
+          enum:
+          - birth
+          - death
+        date_raw:
+          type: string
+        year:
+          type:
+          - integer
+          - 'null'
+        place:
+          type:
+          - string
+          - 'null'
+        label:
+          type: string
+    TimelineResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - events
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineEvent'
+    OriginAggregate:
+      type: object
+      additionalProperties: false
+      required:
+      - place
+      - count
+      - person_ids
+      properties:
+        place:
+          type: string
+        count:
+          type: integer
+          minimum: 1
+        person_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+    OriginsResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - origins
+      - total_persons_with_place
+      properties:
+        origins:
+          type: array
+          items:
+            $ref: '#/components/schemas/OriginAggregate'
+        total_persons_with_place:
+          type: integer
+          minimum: 0
+    ExternalPersonRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - external_id
+      - provider
+      - display_name
+      - gender
+      - birth_date
+      - death_date
+      - birth_place
+      - death_place
+      - score
+      - source_url
+      properties:
+        external_id:
+          type: string
+        provider:
+          type: string
+        display_name:
+          type: string
+        gender:
+          $ref: '#/components/schemas/Gender'
+        birth_date:
+          oneOf:
+          - $ref: '#/components/schemas/FuzzyDate'
+          - type: 'null'
+        death_date:
+          oneOf:
+          - $ref: '#/components/schemas/FuzzyDate'
+          - type: 'null'
+        birth_place:
+          type:
+          - string
+          - 'null'
+        death_place:
+          type:
+          - string
+          - 'null'
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+        source_url:
+          type:
+          - string
+          - 'null'
+    ExternalSearchResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - provider
+      - query
+      - results
+      - warnings
+      properties:
+        provider:
+          type: string
+        query:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExternalPersonRecord'
+        warnings:
+          type: array
+          items:
+            type: string

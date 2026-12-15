@@ -643,6 +643,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trees/{tree_id}/analytics/kinship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        /** Calcular parentesco y camino mínimo entre dos personas */
+        get: operations["getKinship"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/analytics/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        /** Timeline cronológico del árbol */
+        get: operations["getTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/analytics/origins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        /** Agregado geográfico de orígenes */
+        get: operations["getOrigins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trees/{tree_id}/connectors/external/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        /** Buscar personas en conector genealógico externo (ACL/sandbox) */
+        get: operations["searchExternalConnector"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1056,6 +1132,60 @@ export interface components {
             undo_token: string | null;
             moved_links: number;
             dry_run: boolean;
+        };
+        KinshipResponse: {
+            /** Format: uuid */
+            person_a_id: string;
+            /** Format: uuid */
+            person_b_id: string;
+            related: boolean;
+            relationship: string;
+            description: string;
+            degree: number | null;
+            path_person_ids: string[];
+            path_link_ids: string[];
+        };
+        TimelineEvent: {
+            id: string;
+            /** Format: uuid */
+            person_id: string | null;
+            person_name: string;
+            /** @enum {string} */
+            type: "birth" | "death";
+            date_raw: string;
+            year: number | null;
+            place: string | null;
+            label: string;
+        };
+        TimelineResponse: {
+            events: components["schemas"]["TimelineEvent"][];
+        };
+        OriginAggregate: {
+            place: string;
+            count: number;
+            person_ids: string[];
+        };
+        OriginsResponse: {
+            origins: components["schemas"]["OriginAggregate"][];
+            total_persons_with_place: number;
+        };
+        ExternalPersonRecord: {
+            external_id: string;
+            provider: string;
+            display_name: string;
+            gender: components["schemas"]["Gender"];
+            birth_date: components["schemas"]["FuzzyDate"] | null;
+            death_date: components["schemas"]["FuzzyDate"] | null;
+            birth_place: string | null;
+            death_place: string | null;
+            score: number;
+            source_url: string | null;
+        };
+        ExternalSearchResponse: {
+            provider: string;
+            query: string;
+            results: components["schemas"]["ExternalPersonRecord"][];
+            warnings: string[];
         };
     };
     responses: {
@@ -2055,6 +2185,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MergePersonsResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getKinship: {
+        parameters: {
+            query: {
+                person_a_id: string;
+                person_b_id: string;
+            };
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parentesco */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KinshipResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eventos cronológicos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getOrigins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Orígenes agregados */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OriginsResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    searchExternalConnector: {
+        parameters: {
+            query: {
+                query: string;
+                provider?: string;
+            };
+            header?: never;
+            path: {
+                tree_id: components["parameters"]["TreeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resultados externos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalSearchResponse"];
                 };
             };
             default: components["responses"]["Problem"];

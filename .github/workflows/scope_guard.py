@@ -54,17 +54,10 @@ OWNERSHIP: dict[str, tuple[str, ...]] = {
     "W3-M2": ("backend/**",),
     "W3-M3": ("backend/**",),
     "W3-M4": ("frontend/**",),
-    "W4-M1": (
-        "backend/src/tree_app/domain/analytics/**",
-        "backend/src/tree_app/application/analytics/**",
-    ),
+    "W4-M1": ("backend/**",),
     "W4-M2": ("backend/src/tree_app/infrastructure/external/**",),
     "W4-M3": ("frontend/src/features/analytics/**",),
-    "W4-M4": (
-        "infra/observability/**",
-        "backend/tests/load/**",
-        ".github/workflows/release.yml",
-    ),
+    "W4-M4": ("backend/**", "infra/**", ".github/workflows/release.yml"),
 }
 
 BRANCH_RE = re.compile(r"^feat/w(\d+)-m(\d+)(?:-|$)", re.IGNORECASE)

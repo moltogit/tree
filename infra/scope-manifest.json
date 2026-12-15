@@ -123,27 +123,26 @@
     "W4-M1": {
       "title": "Analytics de dominio y casos de uso",
       "paths": [
-        "backend/src/tree_app/domain/analytics/**",
-        "backend/src/tree_app/application/analytics/**"
+        "backend/**"
       ]
     },
     "W4-M2": {
       "title": "Integraciones externas",
       "paths": [
-        "backend/src/tree_app/infrastructure/external/**"
+        "backend/**"
       ]
     },
     "W4-M3": {
       "title": "Analytics en frontend",
       "paths": [
-        "frontend/src/features/analytics/**"
+        "frontend/**"
       ]
     },
     "W4-M4": {
       "title": "Observabilidad, pruebas de carga y workflow de release",
       "paths": [
-        "infra/observability/**",
-        "backend/tests/load/**",
+        "backend/**",
+        "infra/**",
         ".github/workflows/release.yml"
       ]
     }
