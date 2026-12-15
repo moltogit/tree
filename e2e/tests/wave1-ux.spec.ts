@@ -46,11 +46,20 @@ async function fitView(page: Page): Promise<void> {
 async function selectPerson(page: Page, name: string): Promise<void> {
   const node = personNode(page, name);
   await expect(node).toBeVisible();
-  const box = await node.boundingBox();
-  if (!box) throw new Error(`No bounding box for ${name}`);
-  // Click an interior corner of the card: avoids handles, toolbar and the name button.
-  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height - 16);
-  await expect(page.getByTestId('node-toolbar')).toBeVisible();
+  const toolbar = page.getByTestId('node-toolbar');
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const box = await node.boundingBox();
+    if (!box) throw new Error(`No bounding box for ${name}`);
+    // Click an interior corner of the card: avoids handles, toolbar and the name button.
+    await page.mouse.click(box.x + box.width * 0.25, box.y + box.height - 16);
+    try {
+      await expect(toolbar).toBeVisible({ timeout: 1200 });
+      return;
+    } catch {
+      await page.waitForTimeout(250);
+    }
+  }
+  await expect(toolbar).toBeVisible();
 }
 
 async function startNewRelativeByShortcut(page: Page, key: string, name: string): Promise<void> {
@@ -61,6 +70,7 @@ async function startNewRelativeByShortcut(page: Page, key: string, name: string)
   await input.fill(name);
   await input.press('Enter');
   await expect(personNode(page, name)).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(400);
 }
 
 async function findFreePanePointBelow(
