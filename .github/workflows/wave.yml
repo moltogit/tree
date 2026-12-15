@@ -44,8 +44,25 @@ jobs:
       TREE_DATABASE_URL: postgresql+asyncpg://tree:tree@localhost:5432/tree
       TREE_REDIS_URL: redis://localhost:6379/0
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout (SHA-256 compatible)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "refs/pull/${{ github.event.pull_request.number }}/merge:refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+            git checkout --detach "refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+          else
+            git checkout --detach "${GITHUB_SHA}"
+          fi
+          git log --oneline -3
 
       - name: Require backend component
         run: |
@@ -89,8 +106,25 @@ jobs:
     name: Frontend checks
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout (SHA-256 compatible)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "refs/pull/${{ github.event.pull_request.number }}/merge:refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+            git checkout --detach "refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+          else
+            git checkout --detach "${GITHUB_SHA}"
+          fi
+          git log --oneline -3
 
       - name: Require frontend component
         run: |
@@ -160,8 +194,25 @@ jobs:
       E2E_BASE_URL: http://localhost:5173
       E2E_API_URL: http://localhost:8000/api/v1
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout (SHA-256 compatible)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "refs/pull/${{ github.event.pull_request.number }}/merge:refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+            git checkout --detach "refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+          else
+            git checkout --detach "${GITHUB_SHA}"
+          fi
+          git log --oneline -3
 
       - name: Require all stack components
         run: |
