@@ -17,6 +17,7 @@ _CORE_TABLES = {
     "union_partners",
     "union_children",
     "undo_entries",
+    "share_links",
 }
 
 
@@ -77,6 +78,53 @@ def test_migration_creates_indexes_and_timezone_columns(database_url: str) -> No
     assert "deleted_at:timestamp with time zone" in columns
     assert "position_x:double precision" in columns
     assert "notes:text" in columns
+
+
+def test_share_links_migration_is_reversible_and_has_expected_schema(
+    database_url: str,
+) -> None:
+    config = alembic_config(database_url)
+    command.upgrade(config, "head")
+
+    command.downgrade(config, "0001_core_graph")
+    downgraded = asyncio.run(table_names(database_url))
+    assert "share_links" not in downgraded
+    assert "trees" in downgraded
+
+    command.upgrade(config, "head")
+    assert "share_links" in asyncio.run(table_names(database_url))
+
+    async def inspect() -> tuple[set[str], dict[str, str]]:
+        engine = create_async_engine(database_url)
+        try:
+            async with engine.connect() as connection:
+                indexes = await connection.execute(
+                    text(
+                        "SELECT indexname FROM pg_indexes "
+                        "WHERE schemaname = 'public' AND tablename = 'share_links'"
+                    )
+                )
+                columns = await connection.execute(
+                    text(
+                        "SELECT column_name, data_type FROM information_schema.columns "
+                        "WHERE table_name = 'share_links'"
+                    )
+                )
+                return (
+                    {str(row[0]) for row in indexes},
+                    {str(row[0]): str(row[1]) for row in columns},
+                )
+        finally:
+            await engine.dispose()
+
+    indexes, columns = asyncio.run(inspect())
+    assert "ix_share_links_tree_id" in indexes
+    assert "ix_share_links_token" in indexes
+    assert columns["created_at"] == "timestamp with time zone"
+    assert columns["expires_at"] == "timestamp with time zone"
+    assert columns["revoked_at"] == "timestamp with time zone"
+    assert columns["redact_living"] == "boolean"
+    assert columns["token"] == "character varying"
 
 
 def test_database_resources_are_lazy_and_disposable() -> None:

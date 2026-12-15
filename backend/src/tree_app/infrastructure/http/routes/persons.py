@@ -8,12 +8,12 @@ from fastapi import APIRouter, Request
 
 from tree_app.infrastructure.config import Settings
 from tree_app.infrastructure.http.converters import (
-    fuzzy_date_from_schema,
-    gender_from_schema,
-    link_to_schema,
+    delete_person_response,
     person_to_schema,
     point_from_schema,
-    union_to_schema,
+    quick_create_response,
+    update_person_changes_from_schema,
+    update_person_response,
 )
 from tree_app.infrastructure.http.dependencies import get_settings, get_tree_service
 from tree_app.infrastructure.http.schemas import (
@@ -51,14 +51,7 @@ async def quick_create_person(
             payload.relation_kind.value if payload.relation_kind is not None else None
         ),
     )
-    return QuickCreatePersonResponse(
-        person=person_to_schema(result.person, settings),
-        links=[link_to_schema(link) for link in result.links],
-        union=(
-            union_to_schema(result.union) if result.union is not None else None
-        ),
-        undo_token=result.undo_token,
-    )
+    return quick_create_response(result, settings)
 
 
 @router.get(
@@ -87,32 +80,9 @@ async def update_person(
 ) -> UpdatePersonResponse:
     service = get_tree_service(request)
     settings: Settings = get_settings(request)
-    changes: dict[str, object] = {}
-    fields_set = payload.model_fields_set
-    if "display_name" in fields_set:
-        assert payload.display_name is not None
-        changes["display_name"] = payload.display_name
-    if "gender" in fields_set:
-        assert payload.gender is not None
-        changes["gender"] = gender_from_schema(payload.gender)
-    if "birth_date" in fields_set:
-        changes["birth_date"] = fuzzy_date_from_schema(payload.birth_date)
-    if "death_date" in fields_set:
-        changes["death_date"] = fuzzy_date_from_schema(payload.death_date)
-    if "birth_place" in fields_set:
-        changes["birth_place"] = payload.birth_place
-    if "death_place" in fields_set:
-        changes["death_place"] = payload.death_place
-    if "notes" in fields_set:
-        changes["notes"] = payload.notes
-    if "position" in fields_set:
-        changes["position"] = point_from_schema(payload.position)
-
+    changes = update_person_changes_from_schema(payload)
     result = await service.update_person(person_id, changes)
-    return UpdatePersonResponse(
-        person=person_to_schema(result.person, settings),
-        undo_token=result.undo_token,
-    )
+    return update_person_response(result, settings)
 
 
 @router.delete(
@@ -124,7 +94,4 @@ async def update_person(
 async def delete_person(request: Request, person_id: UUID) -> DeletePersonResponse:
     service = get_tree_service(request)
     result = await service.delete_person(person_id)
-    return DeletePersonResponse(
-        deleted_person_id=result.deleted_person_id,
-        undo_token=result.undo_token,
-    )
+    return delete_person_response(result)

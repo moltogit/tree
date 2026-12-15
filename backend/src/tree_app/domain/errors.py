@@ -56,3 +56,21 @@ class TreeMismatchError(DomainError):
     """Entities referenced by an operation belong to different trees."""
 
     default_code: ClassVar[str] = "tree_mismatch"
+
+
+class ForbiddenError(DomainError):
+    """The authenticated/authorized actor lacks permission for the action."""
+
+    default_code: ClassVar[str] = "forbidden"
+
+
+class ShareExpiredError(DomainError):
+    """The share link exists but its expiration timestamp has passed."""
+
+    default_code: ClassVar[str] = "share_expired"
+
+
+class ShareRevokedError(DomainError):
+    """The share link exists but has been explicitly revoked."""
+
+    default_code: ClassVar[str] = "share_revoked"

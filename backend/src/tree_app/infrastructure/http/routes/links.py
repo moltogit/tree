@@ -7,7 +7,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Path, Request
 
-from tree_app.infrastructure.http.converters import link_to_schema, union_to_schema
+from tree_app.infrastructure.http.converters import (
+    create_link_response,
+    delete_link_response,
+)
 from tree_app.infrastructure.http.dependencies import get_tree_service
 from tree_app.infrastructure.http.schemas import (
     CreateLinkRequest,
@@ -37,13 +40,7 @@ async def create_link(
         person_id=payload.person_id,
         other_person_id=payload.other_person_id,
     )
-    return CreateLinkResponse(
-        link=link_to_schema(result.link),
-        union=(
-            union_to_schema(result.union) if result.union is not None else None
-        ),
-        undo_token=result.undo_token,
-    )
+    return create_link_response(result)
 
 
 @router.delete(
@@ -59,7 +56,4 @@ async def delete_link(
 ) -> DeleteLinkResponse:
     service = get_tree_service(request)
     result = await service.delete_link(tree_id, link_id)
-    return DeleteLinkResponse(
-        deleted_link_id=result.deleted_link_id,
-        undo_token=result.undo_token,
-    )
+    return delete_link_response(result)

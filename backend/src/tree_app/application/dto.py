@@ -8,6 +8,7 @@ from uuid import UUID
 from tree_app.domain.entities.person import Person
 from tree_app.domain.entities.tree import Tree
 from tree_app.domain.entities.union import Union
+from tree_app.domain.security import ShareLink
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,3 +77,14 @@ class UndoResult:
     undone: bool
     action: str
     tree_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class SharedTreeResult:
+    """A shared tree view with privacy policy metadata."""
+
+    share: ShareLink
+    subgraph: SubgraphView
+    redacted_person_ids: list[UUID]
+    role: str
+    redact_living: bool
