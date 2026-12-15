@@ -40,11 +40,38 @@ function PersonNameEditor({ personId, initialValue, isRoot }: PersonNameEditorPr
   const committedRef = useRef(false);
 
   useEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    input.focus();
-    input.select();
-  }, []);
+    let cancelled = false;
+    const timers: number[] = [];
+
+    const focusInput = (): void => {
+      if (cancelled) return;
+      if (useWorkspaceStore.getState().editingPersonId !== personId) return;
+      const input = inputRef.current;
+      if (!input || document.activeElement === input) return;
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        (active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA' ||
+          active.tagName === 'SELECT' ||
+          active.isContentEditable)
+      ) {
+        return;
+      }
+      input.focus({ preventScroll: true });
+      input.select();
+    };
+
+    focusInput();
+    for (const delay of [40, 120, 260, 420]) {
+      timers.push(window.setTimeout(focusInput, delay));
+    }
+    return () => {
+      cancelled = true;
+      for (const timer of timers) window.clearTimeout(timer);
+    };
+  }, [personId]);
 
   function finishEditing(value: string): void {
     if (committedRef.current || cancelledRef.current) return;
@@ -87,7 +114,30 @@ function PersonNameEditor({ personId, initialValue, isRoot }: PersonNameEditorPr
           cancelEditing();
         }
       }}
-      onBlur={() => finishEditing(draft)}
+      onBlur={(event) => {
+        const next = event.relatedTarget as HTMLElement | null;
+        const focusStolen =
+          next === null ||
+          next === document.body ||
+          Boolean(next.closest('.react-flow'));
+        if (focusStolen) {
+          window.setTimeout(() => {
+            const store = useWorkspaceStore.getState();
+            if (store.editingPersonId !== personId) return;
+            if (!isRoot && store.selectedPersonId !== personId) {
+              finishEditing(draft);
+              return;
+            }
+            const input = inputRef.current;
+            if (input) {
+              input.focus({ preventScroll: true });
+              if (draft.trim() === '') input.select();
+            }
+          }, 0);
+          return;
+        }
+        finishEditing(draft);
+      }}
       className="nodrag nopan w-full rounded-md border border-stone-300 bg-white px-1.5 py-0.5 text-sm font-medium tracking-tight text-stone-900 outline-none placeholder:font-normal placeholder:text-stone-400 focus:border-stone-500 focus:ring-2 focus:ring-stone-200"
     />
   );

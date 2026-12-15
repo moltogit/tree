@@ -18,7 +18,6 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useConnection,
-  useNodesInitialized,
   useReactFlow,
   type Connection,
   type ConnectionLineComponent,
@@ -490,14 +489,11 @@ function CanvasFlow() {
         sourceHandle,
         targetHandle,
         selected: selectedLinkId === link.id,
-        zIndex: selectedLinkId === link.id ? 1000 : 0,
         data: { link },
         ariaLabel: isParentLinkLabel(isParentChild),
       };
     });
   }, [linksList, selectedLinkId, dragPositions, renderedPositions]);
-
-  const nodesInitialized = useNodesInitialized();
 
   const fitAll = () => {
     void reactFlow.fitView({ padding: 0.25, duration: 250 });
@@ -506,14 +502,19 @@ function CanvasFlow() {
   useCanvasShortcuts({ fitView: fitAll });
 
   useEffect(() => {
-    if (!layoutReady || !nodesInitialized || nodes.length === 0 || !treeId) return;
+    if (!layoutReady || nodes.length === 0 || !treeId) return;
     if (didInitialFitRef.current === treeId) return;
-    didInitialFitRef.current = treeId;
-    const frame = window.requestAnimationFrame(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      didInitialFitRef.current = treeId;
       void reactFlow.fitView({ padding: 0.25, duration: 250, maxZoom: 1.1 });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [layoutReady, nodesInitialized, nodes.length, treeId, reactFlow]);
+    }, 80);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [layoutReady, nodes.length, treeId, reactFlow]);
 
   useEffect(() => {
     if (!focusRequest) return;

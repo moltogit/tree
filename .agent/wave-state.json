@@ -40,38 +40,38 @@
     {
       "id": 1,
       "branch": "wave/1-core-graph",
-      "status": "in_progress",
+      "status": "completed",
       "contract_frozen": true,
       "milestones": [
         {
           "id": "W1-M1",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 6
         },
         {
           "id": "W1-M2",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 9
         },
         {
           "id": "W1-M3",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 10
         },
         {
           "id": "W1-M4",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 8
         },
         {
           "id": "W1-M5",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 7
         }
       ]
     },

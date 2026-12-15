@@ -59,6 +59,7 @@ function RelationEdgeComponent({
             className="nodrag nopan"
             style={{
               position: 'absolute',
+              zIndex: 3000,
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
               pointerEvents: 'all',
             }}
