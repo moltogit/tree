@@ -8,6 +8,8 @@ from tree_app.application.dto import (
     CreateLinkResult,
     DeleteLinkResult,
     DeletePersonResult,
+    ExternalPersonCandidate,
+    ExternalSearchResult,
     GedcomExportResult,
     GedcomImportResult,
     LinkView,
@@ -46,6 +48,8 @@ from tree_app.infrastructure.http.schemas import (
     CreateLinkResponse,
     DeleteLinkResponse,
     DeletePersonResponse,
+    ExternalPersonRecord,
+    ExternalSearchResponse,
     FuzzyDate,
     FuzzyDatePrecision,
     FuzzyDateQualifier,
@@ -501,4 +505,45 @@ def origins_response(result: OriginsResult) -> OriginsResponse:
     return OriginsResponse(
         origins=[origin_aggregate_to_schema(origin) for origin in result.origins],
         total_persons_with_place=result.total_persons_with_place,
+    )
+
+
+def external_person_candidate_to_schema(
+    candidate: ExternalPersonCandidate,
+) -> ExternalPersonRecord:
+    """Convert an external candidate DTO into its contract schema."""
+    return ExternalPersonRecord(
+        external_id=candidate.external_id,
+        provider=candidate.provider,
+        display_name=candidate.display_name,
+        gender=Gender(candidate.gender.value),
+        birth_date=(
+            fuzzy_date_to_schema(candidate.birth_date)
+            if candidate.birth_date is not None
+            else None
+        ),
+        death_date=(
+            fuzzy_date_to_schema(candidate.death_date)
+            if candidate.death_date is not None
+            else None
+        ),
+        birth_place=candidate.birth_place,
+        death_place=candidate.death_place,
+        score=candidate.score,
+        source_url=candidate.source_url,
+    )
+
+
+def external_search_result_to_schema(
+    result: ExternalSearchResult,
+) -> ExternalSearchResponse:
+    """Convert an external search DTO into its contract schema."""
+    return ExternalSearchResponse(
+        provider=result.provider,
+        query=result.query,
+        results=[
+            external_person_candidate_to_schema(candidate)
+            for candidate in result.results
+        ],
+        warnings=list(result.warnings),
     )

@@ -12,6 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse, Response
 
+from tree_app.application.ports.external_genealogy import ExternalProviderError
 from tree_app.application.ports.llm import ProviderError
 from tree_app.application.ports.storage import StorageUnavailableError
 from tree_app.domain.errors import (
@@ -217,6 +218,21 @@ async def provider_error_handler(request: Request, exc: Exception) -> Response:
     )
 
 
+async def external_provider_error_handler(
+    request: Request, exc: Exception
+) -> Response:
+    if not isinstance(exc, ExternalProviderError):
+        return await unhandled_exception_handler(request, exc)
+    status_code = exc.status if 400 <= exc.status <= 599 else 503
+    return problem_response(
+        status_code=status_code,
+        title=_status_title(status_code),
+        detail=exc.message,
+        instance=request.url.path,
+        code=exc.code,
+    )
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> Response:
     logger.exception("unhandled_exception", path=request.url.path)
     return problem_response(
@@ -249,6 +265,9 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ApiProblem, api_problem_handler)
     app.add_exception_handler(StorageUnavailableError, storage_unavailable_handler)
     app.add_exception_handler(ProviderError, provider_error_handler)
+    app.add_exception_handler(
+        ExternalProviderError, external_provider_error_handler
+    )
     for error_type in _DOMAIN_ERROR_TYPES:
         app.add_exception_handler(error_type, domain_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

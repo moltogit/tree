@@ -19,6 +19,8 @@ from tree_app.application.dto import (
     CreateTreeResult,
     DeleteLinkResult,
     DeletePersonResult,
+    ExternalPersonCandidate,
+    ExternalSearchResult,
     GedcomExportResult,
     GedcomImportResult,
     LinkView,
@@ -1310,6 +1312,70 @@ class FakeResolutionService:
         )
 
 
+class FakeExternalService:
+    """In-memory ExternalGenealogyService fake for HTTP contract and Schemathesis."""
+
+    supported_providers = frozenset({"sandbox", "familysearch", "wikitree"})
+
+    def __init__(self, tree_service: FakeTreeService) -> None:
+        self.tree_service = tree_service
+        self.errors: dict[str, Exception] = {}
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def _record(self, method: str, **kwargs: Any) -> None:
+        self.calls.append((method, kwargs))
+        error = self.errors.get(method)
+        if error is not None:
+            raise error
+
+    async def search(
+        self,
+        tree_id: UUID,
+        query: str,
+        *,
+        provider: str = "sandbox",
+        limit: int = 10,
+    ) -> ExternalSearchResult:
+        self._record(
+            "search",
+            tree_id=tree_id,
+            query=query,
+            provider=provider,
+            limit=limit,
+        )
+        cleaned = query.strip()
+        if not cleaned or len(cleaned) > 200:
+            raise ValidationError(
+                "query must be between 1 and 200 characters",
+                code="validation_error",
+            )
+        await self.tree_service.get_tree(tree_id)
+        provider_key = provider.strip().lower()
+        if provider_key not in self.supported_providers:
+            raise ValidationError(
+                f"Unsupported external genealogy provider: {provider}",
+                code="unsupported_provider",
+            )
+        candidate = ExternalPersonCandidate(
+            external_id="sandbox-001",
+            provider=provider_key,
+            display_name="José Pérez",
+            gender=Gender.MALE,
+            birth_date=FuzzyDate.parse("1898-03-12"),
+            death_date=FuzzyDate.parse("ABT 1975"),
+            birth_place="Buenos Aires",
+            death_place="Rosario",
+            score=0.98,
+            source_url="https://sandbox.example/tree/person/sandbox-001",
+        )
+        return ExternalSearchResult(
+            provider=provider_key,
+            query=cleaned,
+            results=[candidate],
+            warnings=[],
+        )
+
+
 class FakeAnalyticsService:
     """In-memory AnalyticsService fake for HTTP contract and Schemathesis."""
 
@@ -1438,6 +1504,11 @@ def fake_analytics_service(fake_service: FakeTreeService) -> FakeAnalyticsServic
 
 
 @pytest.fixture
+def fake_external_service(fake_service: FakeTreeService) -> FakeExternalService:
+    return FakeExternalService(fake_service)
+
+
+@pytest.fixture
 def app_factory(
     fake_service: FakeTreeService,
     fake_share_service: FakeShareService,
@@ -1448,6 +1519,7 @@ def app_factory(
     fake_ai_service: FakeAiQueryService,
     fake_resolution_service: FakeResolutionService,
     fake_analytics_service: FakeAnalyticsService,
+    fake_external_service: FakeExternalService,
 ) -> Callable[..., FastAPI]:
     def _factory(
         *,
@@ -1460,6 +1532,7 @@ def app_factory(
         ai_query_service: FakeAiQueryService | None = None,
         resolution_service: FakeResolutionService | None = None,
         analytics_service: FakeAnalyticsService | None = None,
+        external_service: FakeExternalService | None = None,
         readiness: bool = True,
         **settings_overrides: Any,
     ) -> FastAPI:
@@ -1517,6 +1590,12 @@ def app_factory(
             resolved_analytics = fake_analytics_service
         else:
             resolved_analytics = FakeAnalyticsService(resolved_tree)
+        if external_service is not None:
+            resolved_external = external_service
+        elif resolved_tree is fake_service:
+            resolved_external = fake_external_service
+        else:
+            resolved_external = FakeExternalService(resolved_tree)
         return create_app(
             settings=Settings(_env_file=None, **settings_overrides),
             readiness_service=ReadinessService(checkers),
@@ -1529,6 +1608,7 @@ def app_factory(
             ai_query_service=resolved_ai,
             resolution_service=resolved_resolution,
             analytics_service=resolved_analytics,
+            external_service=resolved_external,
         )
 
     return _factory

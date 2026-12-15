@@ -71,6 +71,12 @@ class Settings(BaseSettings):
     embedding_base_url: str = ""
     embedding_api_key: str = ""
 
+    # External genealogy connectors (disabled unless an API key is configured)
+    familysearch_base_url: str = "https://api.familysearch.org"
+    familysearch_api_key: str = ""
+    wikitree_base_url: str = "https://api.wikitree.com"
+    wikitree_api_key: str = ""
+
     # Privacy / sharing
     living_age_years: int = Field(default=100, ge=0)
     redact_living_by_default: bool = True

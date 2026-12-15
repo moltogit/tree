@@ -41,6 +41,10 @@ EXPECTED_FIELDS = {
     "embedding_model",
     "embedding_base_url",
     "embedding_api_key",
+    "familysearch_base_url",
+    "familysearch_api_key",
+    "wikitree_base_url",
+    "wikitree_api_key",
     "living_age_years",
     "redact_living_by_default",
     "share_token_ttl_days",
@@ -105,6 +109,10 @@ def test_defaults_match_env_example(clean_env: None) -> None:
     assert settings.embedding_model == "deterministic-hash"
     assert settings.embedding_base_url == ""
     assert settings.embedding_api_key == ""
+    assert settings.familysearch_base_url == "https://api.familysearch.org"
+    assert settings.familysearch_api_key == ""
+    assert settings.wikitree_base_url == "https://api.wikitree.com"
+    assert settings.wikitree_api_key == ""
     assert settings.living_age_years == 100
     assert settings.redact_living_by_default is True
     assert settings.share_token_ttl_days == 0
