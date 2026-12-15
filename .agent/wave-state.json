@@ -116,32 +116,32 @@
     {
       "id": 3,
       "branch": "wave/3-ai-rag",
-      "status": "in_progress",
+      "status": "completed",
       "contract_frozen": true,
       "milestones": [
         {
           "id": "W3-M1",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 17
         },
         {
           "id": "W3-M2",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 18
         },
         {
           "id": "W3-M3",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 19
         },
         {
           "id": "W3-M4",
-          "status": "pending",
+          "status": "completed",
           "retries": 0,
-          "pr": null
+          "pr": 16
         }
       ]
     },
