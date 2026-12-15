@@ -19,10 +19,25 @@ jobs:
     name: Scope guard
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout (full history for diff)
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Checkout (SHA-256 compatible, full history for diff)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "refs/pull/${{ github.event.pull_request.number }}/merge:refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+            git checkout --detach "refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+          else
+            git checkout --detach "${GITHUB_SHA}"
+          fi
+          git log --oneline -3
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -34,7 +49,10 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           GITHUB_HEAD_REF: ${{ github.head_ref }}
         run: |
-          git fetch --no-tags origin "${BASE_REF}" || true
+          if ! git rev-parse --verify --quiet "refs/remotes/origin/${BASE_REF}" >/dev/null; then
+            echo "::error::Base branch origin/${BASE_REF} not found after checkout."
+            exit 1
+          fi
           git -c core.quotepath=false diff --name-only "origin/${BASE_REF}...HEAD" \
             | python3 .github/workflows/scope_guard.py
 
@@ -42,10 +60,25 @@ jobs:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout (full history)
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Checkout (SHA-256 compatible, full history)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "refs/pull/${{ github.event.pull_request.number }}/merge:refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+            git checkout --detach "refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+          else
+            git checkout --detach "${GITHUB_SHA}"
+          fi
+          git log --oneline -3
 
       - name: Run gitleaks
         uses: gitleaks/gitleaks-action@v2
@@ -82,8 +115,25 @@ jobs:
       TREE_DATABASE_URL: postgresql+asyncpg://tree:tree@localhost:5432/tree
       TREE_REDIS_URL: redis://localhost:6379/0
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout (SHA-256 compatible)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "refs/pull/${{ github.event.pull_request.number }}/merge:refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+            git checkout --detach "refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+          else
+            git checkout --detach "${GITHUB_SHA}"
+          fi
+          git log --oneline -3
 
       - name: Detect backend component
         id: detect
@@ -138,8 +188,25 @@ jobs:
     name: Frontend checks
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout (SHA-256 compatible)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "refs/pull/${{ github.event.pull_request.number }}/merge:refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+            git checkout --detach "refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+          else
+            git checkout --detach "${GITHUB_SHA}"
+          fi
+          git log --oneline -3
 
       - name: Detect frontend component
         id: detect
@@ -217,8 +284,25 @@ jobs:
       E2E_BASE_URL: http://localhost:5173
       E2E_API_URL: http://localhost:8000/api/v1
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout (SHA-256 compatible)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git -c http.extraheader="AUTHORIZATION: basic ${AUTH}" fetch --no-tags --prune origin "refs/pull/${{ github.event.pull_request.number }}/merge:refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+            git checkout --detach "refs/remotes/pull/${{ github.event.pull_request.number }}/merge"
+          else
+            git checkout --detach "${GITHUB_SHA}"
+          fi
+          git log --oneline -3
 
       - name: Detect complete stack
         id: detect
