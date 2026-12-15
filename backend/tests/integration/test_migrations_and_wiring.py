@@ -21,6 +21,8 @@ _CORE_TABLES = {
     "snapshots",
     "media_objects",
     "source_citations",
+    "outbox_events",
+    "rag_documents",
 }
 
 
@@ -196,6 +198,9 @@ def test_database_resources_are_lazy_and_disposable() -> None:
     assert resources.media_service is not None
     assert resources.source_service is not None
     assert resources.gedcom_service is not None
+    assert resources.embedding_provider is not None
+    assert resources.vector_store is not None
+    assert resources.outbox_processor is not None
     asyncio.run(resources.dispose())
 
 

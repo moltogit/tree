@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
+import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from tree_app import __version__
+from tree_app.application.ports.embedding import EmbeddingPort
 from tree_app.application.ports.storage import MediaStoragePort
+from tree_app.application.ports.vector import VectorStorePort
 from tree_app.application.services.graph_service import TreeService
 from tree_app.application.services.readiness import ReadinessService
 from tree_app.infrastructure.auth.service import ShareService
@@ -37,9 +41,13 @@ from tree_app.infrastructure.http.routes.sources import router as sources_router
 from tree_app.infrastructure.http.routes.trees import router as trees_router
 from tree_app.infrastructure.http.routes.undo import router as undo_router
 from tree_app.infrastructure.logging import configure_logging
+from tree_app.infrastructure.outbox.processor import OutboxProcessor
 from tree_app.infrastructure.readiness import build_readiness_service
 from tree_app.infrastructure.storage.service import MediaService
 from tree_app.infrastructure.storage.sources import SourceService
+from tree_app.infrastructure.vector.embeddings import build_embedding_provider
+
+logger = structlog.get_logger(__name__)
 
 
 def _normalize_prefix(prefix: str) -> str:
@@ -51,12 +59,48 @@ def _normalize_prefix(prefix: str) -> str:
     return cleaned.rstrip("/")
 
 
+async def _inline_outbox_relay(
+    processor: OutboxProcessor, interval: float
+) -> None:
+    """Poll the transactional outbox forever, logging and surviving errors."""
+    while True:
+        try:
+            await processor.process_pending()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.warning("outbox_inline_relay_error", exc_info=True)
+        await asyncio.sleep(interval)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Application lifespan: dispose lazily-created DB resources on shutdown."""
+    """Application lifespan: inline outbox relay and resource disposal.
+
+    The inline relay only starts outside ``env=test`` (and when a processor is
+    wired) so tests that enter the lifespan without a database never poll it.
+    """
+    settings: Settings = app.state.settings
+    processor: OutboxProcessor | None = getattr(
+        app.state, "outbox_processor", None
+    )
+    relay_task: asyncio.Task[None] | None = None
+    if (
+        settings.outbox_inline_relay
+        and settings.env != "test"
+        and processor is not None
+    ):
+        interval = max(0.2, settings.outbox_poll_interval)
+        relay_task = asyncio.create_task(
+            _inline_outbox_relay(processor, interval)
+        )
     try:
         yield
     finally:
+        if relay_task is not None:
+            relay_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await relay_task
         resources: DatabaseResources | None = app.state.database_resources
         if resources is not None:
             await resources.dispose()
@@ -72,6 +116,9 @@ def create_app(
     source_service: SourceService | None = None,
     gedcom_service: GedcomService | None = None,
     storage: MediaStoragePort | None = None,
+    vector_store: VectorStorePort | None = None,
+    embedding_provider: EmbeddingPort | None = None,
+    outbox_processor: OutboxProcessor | None = None,
 ) -> FastAPI:
     """Create and wire the Tree FastAPI application without connecting to dependencies."""
     resolved_settings = settings if settings is not None else get_settings()
@@ -124,6 +171,36 @@ def create_app(
     resolved_gedcom_service: GedcomService | None = gedcom_service
     if resolved_gedcom_service is None and resources is not None:
         resolved_gedcom_service = resources.gedcom_service
+    if resources is not None:
+        resolved_embedding: EmbeddingPort = (
+            embedding_provider
+            if embedding_provider is not None
+            else resources.embedding_provider
+        )
+        effective_vector_store: VectorStorePort = (
+            vector_store if vector_store is not None else resources.vector_store
+        )
+        resolved_vector_store: VectorStorePort | None = effective_vector_store
+        if outbox_processor is not None:
+            resolved_outbox_processor: OutboxProcessor | None = outbox_processor
+        elif embedding_provider is None and vector_store is None:
+            resolved_outbox_processor = resources.outbox_processor
+        else:
+            resolved_outbox_processor = OutboxProcessor(
+                resources.session_factory,
+                resources.tree_service,
+                resolved_embedding,
+                effective_vector_store,
+                resolved_settings,
+            )
+    else:
+        resolved_embedding = (
+            embedding_provider
+            if embedding_provider is not None
+            else build_embedding_provider(resolved_settings)
+        )
+        resolved_vector_store = vector_store
+        resolved_outbox_processor = outbox_processor
     app.state.database_resources = resources
     app.state.tree_service = resolved_tree_service
     app.state.share_service = resolved_share_service
@@ -132,6 +209,9 @@ def create_app(
     app.state.media_service = resolved_media_service
     app.state.source_service = resolved_source_service
     app.state.gedcom_service = resolved_gedcom_service
+    app.state.embedding_provider = resolved_embedding
+    app.state.vector_store = resolved_vector_store
+    app.state.outbox_processor = resolved_outbox_processor
 
     app.add_middleware(
         CORSMiddleware,

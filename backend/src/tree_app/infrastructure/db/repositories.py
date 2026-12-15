@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tree_app.application.ports.graph import UndoRecord
+from tree_app.application.ports.outbox import GraphEvent, GraphEventType
 from tree_app.domain.entities.person import Person
 from tree_app.domain.entities.tree import Tree
 from tree_app.domain.entities.union import Union
@@ -21,6 +22,7 @@ from tree_app.infrastructure.db.mappers import (
     write_union_fields,
 )
 from tree_app.infrastructure.db.models import (
+    OutboxEventModel,
     PersonModel,
     TreeModel,
     UndoEntryModel,
@@ -312,3 +314,76 @@ class SqlAlchemyUndoRepository:
         if row is not None:
             row.consumed_at = _ensure_utc(consumed_at)
             await self._session.flush()
+
+
+class SqlAlchemyOutboxRepository:
+    """Transactional outbox repository bound to a single AsyncSession."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def append(self, event: GraphEvent) -> None:
+        payload: dict[str, object] = dict(event.payload)
+        self._session.add(
+            OutboxEventModel(
+                id=event.id,
+                tree_id=event.tree_id,
+                type=event.type.value,
+                payload=payload,
+                occurred_at=_ensure_utc(event.occurred_at),
+                processed_at=None,
+                attempts=0,
+                last_error=None,
+            )
+        )
+        await self._session.flush()
+
+    async def claim_pending(self, limit: int = 20) -> list[GraphEvent]:
+        if limit <= 0:
+            return []
+        statement = (
+            select(OutboxEventModel)
+            .where(OutboxEventModel.processed_at.is_(None))
+            .order_by(OutboxEventModel.occurred_at, OutboxEventModel.id)
+            .with_for_update(skip_locked=True)
+            .limit(limit)
+        )
+        result = await self._session.scalars(statement)
+        events: list[GraphEvent] = []
+        for row in result.all():
+            raw_payload = row.payload if isinstance(row.payload, dict) else {}
+            payload = {str(key): value for key, value in raw_payload.items()}
+            events.append(
+                GraphEvent(
+                    id=row.id,
+                    tree_id=row.tree_id,
+                    type=GraphEventType(row.type),
+                    occurred_at=_ensure_utc(row.occurred_at),
+                    payload=payload,
+                )
+            )
+        return events
+
+    async def mark_processed(
+        self, event_id: UUID, processed_at: datetime
+    ) -> None:
+        await self._session.execute(
+            update(OutboxEventModel)
+            .where(OutboxEventModel.id == event_id)
+            .values(
+                processed_at=_ensure_utc(processed_at),
+                last_error=None,
+            )
+        )
+        await self._session.flush()
+
+    async def mark_failed(self, event_id: UUID, error: str) -> None:
+        await self._session.execute(
+            update(OutboxEventModel)
+            .where(OutboxEventModel.id == event_id)
+            .values(
+                attempts=OutboxEventModel.attempts + 1,
+                last_error=error[:4000],
+            )
+        )
+        await self._session.flush()

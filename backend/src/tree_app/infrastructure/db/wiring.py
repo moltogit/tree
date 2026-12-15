@@ -7,7 +7,9 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from tree_app.application.ports.embedding import EmbeddingPort
 from tree_app.application.ports.storage import MediaStoragePort
+from tree_app.application.ports.vector import VectorStorePort
 from tree_app.application.services.graph_service import TreeService
 from tree_app.infrastructure.config import Settings
 from tree_app.infrastructure.db.session import (
@@ -17,9 +19,12 @@ from tree_app.infrastructure.db.session import (
 from tree_app.infrastructure.db.snapshots.service import SnapshotService
 from tree_app.infrastructure.db.uow import SqlAlchemyUnitOfWorkFactory
 from tree_app.infrastructure.gedcom.service import GedcomService
+from tree_app.infrastructure.outbox.processor import OutboxProcessor
 from tree_app.infrastructure.storage.s3 import build_media_storage
 from tree_app.infrastructure.storage.service import MediaService
 from tree_app.infrastructure.storage.sources import SourceService
+from tree_app.infrastructure.vector.embeddings import build_embedding_provider
+from tree_app.infrastructure.vector.store import PgVectorStore
 
 if TYPE_CHECKING:
     from tree_app.infrastructure.auth.service import ShareService
@@ -38,6 +43,9 @@ class DatabaseResources:
     media_service: MediaService
     source_service: SourceService
     gedcom_service: GedcomService
+    embedding_provider: EmbeddingPort
+    vector_store: VectorStorePort
+    outbox_processor: OutboxProcessor
 
     async def dispose(self) -> None:
         await self.engine.dispose()
@@ -67,6 +75,15 @@ def build_database_resources(settings: Settings) -> DatabaseResources:
     gedcom_service = GedcomService(
         session_factory, tree_service, snapshot_service, settings
     )
+    embedding_provider = build_embedding_provider(settings)
+    vector_store: VectorStorePort = PgVectorStore(session_factory)
+    outbox_processor = OutboxProcessor(
+        session_factory,
+        tree_service,
+        embedding_provider,
+        vector_store,
+        settings,
+    )
     return DatabaseResources(
         engine=engine,
         session_factory=session_factory,
@@ -77,4 +94,7 @@ def build_database_resources(settings: Settings) -> DatabaseResources:
         media_service=media_service,
         source_service=source_service,
         gedcom_service=gedcom_service,
+        embedding_provider=embedding_provider,
+        vector_store=vector_store,
+        outbox_processor=outbox_processor,
     )

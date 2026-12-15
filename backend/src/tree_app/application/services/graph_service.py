@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -25,6 +25,7 @@ from tree_app.application.link_ids import (
     try_parse_link_id,
 )
 from tree_app.application.ports.graph import UndoRecord, UnitOfWork, UnitOfWorkFactory
+from tree_app.application.ports.outbox import GraphEvent, GraphEventType
 from tree_app.application.serialization import (
     person_from_payload,
     person_to_payload,
@@ -62,6 +63,28 @@ _ALLOWED_PATCH_FIELDS = frozenset(
 _RELATION_KINDS = frozenset({"parent", "partner", "child"})
 _LINK_KIND_PARENT = "parent_child"
 _LINK_KIND_PARTNER = "partner"
+
+
+def _uuid_strings(ids: Iterable[UUID]) -> list[str]:
+    return [str(value) for value in sorted(set(ids), key=str)]
+
+
+async def _emit_event(
+    uow: UnitOfWork,
+    tree_id: UUID,
+    event_type: GraphEventType,
+    payload: dict[str, object],
+    occurred_at: datetime,
+) -> None:
+    """Append an outbox event inside the active transaction."""
+    await uow.outbox.append(
+        GraphEvent.create(
+            tree_id,
+            event_type,
+            payload,
+            occurred_at=occurred_at,
+        )
+    )
 
 
 def _now() -> datetime:
@@ -213,6 +236,16 @@ class TreeService:
             if create_root_person:
                 root_person = Person.create(tree.id, now=now)
                 await uow.persons.save(root_person)
+                await _emit_event(
+                    uow,
+                    tree.id,
+                    GraphEventType.PERSON_CREATED,
+                    {
+                        "person_id": str(root_person.id),
+                        "person_ids": [str(root_person.id)],
+                    },
+                    now,
+                )
             await uow.commit()
         return CreateTreeResult(tree=tree, root_person=root_person)
 
@@ -409,6 +442,22 @@ class TreeService:
                     ),
                     key=lambda link: link.id,
                 )
+            affected_ids: set[UUID] = {person.id}
+            if relative is not None:
+                affected_ids.add(relative.id)
+            if result_union is not None:
+                affected_ids.update(result_union.partners)
+                affected_ids.update(result_union.children)
+            await _emit_event(
+                uow,
+                tree_id,
+                GraphEventType.PERSON_CREATED,
+                {
+                    "person_id": str(person.id),
+                    "person_ids": _uuid_strings(affected_ids),
+                },
+                now,
+            )
             token = uuid4()
             await uow.undo.add(
                 UndoRecord(
@@ -517,6 +566,13 @@ class TreeService:
                 await uow.persons.save(updated_person)
             else:
                 updated_person = person
+            await _emit_event(
+                uow,
+                person.tree_id,
+                GraphEventType.PERSON_UPDATED,
+                {"person_id": str(person.id)},
+                now,
+            )
             token = uuid4()
             await uow.undo.add(
                 UndoRecord(
@@ -543,6 +599,10 @@ class TreeService:
                 if person.id in union.partners or person.id in union.children
             ]
             prior_unions = [union_to_payload(union) for union in affected]
+            affected_ids: set[UUID] = {person.id}
+            for union in affected:
+                affected_ids.update(union.partners)
+                affected_ids.update(union.children)
             for union in affected:
                 union.remove_partner(person.id, now=now)
                 union.remove_child(person.id, now=now)
@@ -551,6 +611,16 @@ class TreeService:
                 else:
                     await uow.unions.delete(union.id)
             await uow.persons.soft_delete(person.id, now)
+            await _emit_event(
+                uow,
+                person.tree_id,
+                GraphEventType.PERSON_DELETED,
+                {
+                    "person_id": str(person.id),
+                    "person_ids": _uuid_strings(affected_ids),
+                },
+                now,
+            )
             token = uuid4()
             await uow.undo.add(
                 UndoRecord(
@@ -652,6 +722,20 @@ class TreeService:
                 link = _parent_child_link(tree_id, union.id, person.id, other.id)
                 result_union = union
 
+            affected_ids: set[UUID] = {person.id, other.id}
+            if result_union is not None:
+                affected_ids.update(result_union.partners)
+                affected_ids.update(result_union.children)
+            await _emit_event(
+                uow,
+                tree_id,
+                GraphEventType.LINK_CREATED,
+                {
+                    "person_ids": _uuid_strings(affected_ids),
+                    "link_id": link.id,
+                },
+                now,
+            )
             token = uuid4()
             await uow.undo.add(
                 UndoRecord(
@@ -684,6 +768,9 @@ class TreeService:
             now = _now()
             prior_unions: list[dict[str, object]] = []
             created_union_ids: list[UUID] = []
+            affected_ids: set[UUID] = {parsed.first_person_id, parsed.second_person_id}
+            affected_ids.update(union.partners)
+            affected_ids.update(union.children)
 
             if parsed.kind == PARTNER_KIND:
                 first_id = parsed.first_person_id
@@ -741,6 +828,16 @@ class TreeService:
                     await uow.unions.save(split)
                     created_union_ids.append(split.id)
 
+            await _emit_event(
+                uow,
+                tree_id,
+                GraphEventType.LINK_DELETED,
+                {
+                    "person_ids": _uuid_strings(affected_ids),
+                    "link_id": link_id,
+                },
+                now,
+            )
             token = uuid4()
             await uow.undo.add(
                 UndoRecord(
@@ -760,6 +857,14 @@ class TreeService:
             return DeleteLinkResult(deleted_link_id=link_id, undo_token=str(token))
 
     async def undo(self, tree_id: UUID, undo_token: str) -> UndoResult:
+        """Revert a tokenized action and emit its corresponding outbox event.
+
+        Event mapping: ``quick_create`` -> ``person.deleted`` (new person plus
+        affected union members); ``update_person`` -> ``person.updated``;
+        ``delete_person`` -> ``person.created`` (restored person plus affected
+        members); ``create_link`` -> ``link.deleted``; ``delete_link`` ->
+        ``link.created`` (all affected union members in ``person_ids``).
+        """
         try:
             token = UUID(undo_token)
         except ValueError as exc:
@@ -783,27 +888,87 @@ class TreeService:
                 person_id = _payload_uuid(payload, "person_id")
                 created_ids = uuid_list_from_payload(payload.get("created_union_ids"))
                 prior = _consume_payload_unions(payload)
+                affected_ids = {person_id}
                 for union_id in created_ids:
+                    created_union = await uow.unions.get(union_id)
+                    if created_union is not None:
+                        affected_ids.update(created_union.partners)
+                        affected_ids.update(created_union.children)
                     await uow.unions.delete(union_id)
                 for union in prior:
+                    affected_ids.update(union.partners)
+                    affected_ids.update(union.children)
                     await uow.unions.save(union)
                 await uow.persons.delete_permanently(person_id)
+                await _emit_event(
+                    uow,
+                    tree_id,
+                    GraphEventType.PERSON_DELETED,
+                    {
+                        "person_id": str(person_id),
+                        "person_ids": _uuid_strings(affected_ids),
+                    },
+                    now,
+                )
             elif entry.action == "update_person":
                 previous = person_from_payload(payload.get("before"))
                 await uow.persons.restore(previous)
+                await _emit_event(
+                    uow,
+                    tree_id,
+                    GraphEventType.PERSON_UPDATED,
+                    {"person_id": str(previous.id)},
+                    now,
+                )
             elif entry.action == "delete_person":
                 previous_person = person_from_payload(payload.get("person"))
                 prior = _consume_payload_unions(payload)
+                affected_ids = {previous_person.id}
+                for union in prior:
+                    affected_ids.update(union.partners)
+                    affected_ids.update(union.children)
                 await uow.persons.restore(previous_person)
                 for union in prior:
                     await uow.unions.save(union)
+                await _emit_event(
+                    uow,
+                    tree_id,
+                    GraphEventType.PERSON_CREATED,
+                    {
+                        "person_id": str(previous_person.id),
+                        "person_ids": _uuid_strings(affected_ids),
+                    },
+                    now,
+                )
             elif entry.action in ("create_link", "delete_link"):
                 created_ids = uuid_list_from_payload(payload.get("created_union_ids"))
                 prior = _consume_payload_unions(payload)
+                link_affected_ids: set[UUID] = set()
                 for union_id in created_ids:
+                    created_union = await uow.unions.get(union_id)
+                    if created_union is not None:
+                        link_affected_ids.update(created_union.partners)
+                        link_affected_ids.update(created_union.children)
                     await uow.unions.delete(union_id)
                 for union in prior:
+                    link_affected_ids.update(union.partners)
+                    link_affected_ids.update(union.children)
                     await uow.unions.save(union)
+                undo_event_type = (
+                    GraphEventType.LINK_CREATED
+                    if entry.action == "delete_link"
+                    else GraphEventType.LINK_DELETED
+                )
+                await _emit_event(
+                    uow,
+                    tree_id,
+                    undo_event_type,
+                    {
+                        "person_ids": _uuid_strings(link_affected_ids),
+                        "link_id": None,
+                    },
+                    now,
+                )
             else:
                 raise ValidationError(f"Unknown undo action: {entry.action}")
 

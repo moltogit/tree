@@ -8,6 +8,7 @@ from types import TracebackType
 from typing import Protocol
 from uuid import UUID
 
+from tree_app.application.ports.outbox import OutboxRepository
 from tree_app.domain.entities.person import Person
 from tree_app.domain.entities.tree import Tree
 from tree_app.domain.entities.union import Union
@@ -96,6 +97,9 @@ class UnitOfWork(Protocol):
 
     @property
     def undo(self) -> UndoRepository: ...
+
+    @property
+    def outbox(self) -> OutboxRepository: ...
 
     async def __aenter__(self) -> UnitOfWork: ...
 
