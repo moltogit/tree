@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tree_app.application.ports.graph import UnitOfWork
 from tree_app.infrastructure.db.repositories import (
+    SqlAlchemyOutboxRepository,
     SqlAlchemyPersonRepository,
     SqlAlchemyTreeRepository,
     SqlAlchemyUndoRepository,
@@ -24,6 +25,7 @@ class SqlAlchemyUnitOfWork:
         self.persons = SqlAlchemyPersonRepository(self._session)
         self.unions = SqlAlchemyUnionRepository(self._session)
         self.undo = SqlAlchemyUndoRepository(self._session)
+        self.outbox = SqlAlchemyOutboxRepository(self._session)
 
     async def __aenter__(self) -> SqlAlchemyUnitOfWork:
         return self

@@ -9,6 +9,7 @@ from sqlalchemy import delete, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tree_app.application.dto import RestoreSnapshotResult
+from tree_app.application.ports.outbox import GraphEvent, GraphEventType
 from tree_app.application.serialization import (
     tree_snapshot_from_payload,
     tree_snapshot_to_payload,
@@ -27,6 +28,7 @@ from tree_app.infrastructure.db.models import (
     UnionPartnerModel,
 )
 from tree_app.infrastructure.db.repositories import (
+    SqlAlchemyOutboxRepository,
     SqlAlchemyPersonRepository,
     SqlAlchemyUnionRepository,
 )
@@ -173,6 +175,14 @@ class SnapshotService:
                 )
                 await self._insert_snapshot(session, backup, backup_payload)
                 await self._replace_graph(session, tree_id, payload, now)
+                await SqlAlchemyOutboxRepository(session).append(
+                    GraphEvent.create(
+                        tree_id,
+                        GraphEventType.TREE_RESTORED,
+                        {"snapshot_id": str(snapshot_id)},
+                        occurred_at=now,
+                    )
+                )
                 await session.commit()
             except Exception:
                 await session.rollback()

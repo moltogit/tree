@@ -15,6 +15,7 @@ from tree_app.application.dto import (
     GedcomImportResult,
     SubgraphView,
 )
+from tree_app.application.ports.outbox import GraphEvent, GraphEventType
 from tree_app.application.services.graph_service import TreeService
 from tree_app.domain.entities.person import Person
 from tree_app.domain.entities.union import Union
@@ -30,6 +31,7 @@ from tree_app.infrastructure.db.models import (
     UnionPartnerModel,
 )
 from tree_app.infrastructure.db.repositories import (
+    SqlAlchemyOutboxRepository,
     SqlAlchemyPersonRepository,
     SqlAlchemyUnionRepository,
 )
@@ -225,6 +227,14 @@ class GedcomService:
                     update(TreeModel)
                     .where(TreeModel.id == tree_id)
                     .values(updated_at=now)
+                )
+                await SqlAlchemyOutboxRepository(session).append(
+                    GraphEvent.create(
+                        tree_id,
+                        GraphEventType.GEDCOM_IMPORTED,
+                        {"snapshot_id": str(snapshot.id)},
+                        occurred_at=now,
+                    )
                 )
                 await session.commit()
             except Exception:
