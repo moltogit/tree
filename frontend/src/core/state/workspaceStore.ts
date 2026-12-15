@@ -12,6 +12,18 @@ export interface FocusRequest {
   nonce: number;
 }
 
+export interface KinshipHighlight {
+  personAId: string;
+  personBId: string;
+  relationship: string;
+  description: string;
+  degree: number | null;
+  pathPersonIds: string[];
+  pathLinkIds: string[];
+}
+
+export type ActiveView = 'canvas' | 'timeline' | 'origins';
+
 export interface WorkspaceState {
   tree: Tree | null;
   persons: Record<string, Person>;
@@ -22,6 +34,9 @@ export interface WorkspaceState {
   inspectorPersonId: string | null;
   editingPersonId: string | null;
   focusRequest: FocusRequest | null;
+  kinshipHighlight: KinshipHighlight | null;
+  kinshipStartPersonId: string | null;
+  activeView: ActiveView;
   setTree: (tree: Tree | null) => void;
   setGraph: (subgraph: SubgraphResponse) => void;
   upsertPerson: (person: Person) => void;
@@ -37,6 +52,10 @@ export interface WorkspaceState {
   startEditing: (personId: string) => void;
   stopEditing: () => void;
   requestFocus: (personId: string) => void;
+  setKinshipHighlight: (highlight: KinshipHighlight | null) => void;
+  clearKinshipHighlight: () => void;
+  setKinshipStart: (personId: string | null) => void;
+  setActiveView: (view: ActiveView) => void;
   resetWorkspace: () => void;
 }
 
@@ -50,6 +69,9 @@ const initialState = {
   inspectorPersonId: null as string | null,
   editingPersonId: null as string | null,
   focusRequest: null as FocusRequest | null,
+  kinshipHighlight: null as KinshipHighlight | null,
+  kinshipStartPersonId: null as string | null,
+  activeView: 'canvas' as ActiveView,
 };
 
 function indexById<T extends { id: string }>(items: T[]): Record<string, T> {
@@ -165,6 +187,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
         focusRequest: { personId, nonce: focusNonce },
       };
     }),
+
+  setKinshipHighlight: (highlight) => set({ kinshipHighlight: highlight }),
+
+  clearKinshipHighlight: () => set({ kinshipHighlight: null }),
+
+  setKinshipStart: (personId) => set({ kinshipStartPersonId: personId }),
+
+  setActiveView: (view) =>
+    set(
+      view !== 'canvas'
+        ? { activeView: view, kinshipHighlight: null, kinshipStartPersonId: null }
+        : { activeView: view },
+    ),
 
   resetWorkspace: () => set({ ...initialState }),
 }));

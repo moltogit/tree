@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useWorkspaceStore } from '@/core/state/workspaceStore';
 import { App } from './App';
 
 const TREE = {
@@ -73,6 +74,69 @@ function stubFetchWithBackend() {
     if (url.startsWith('/api/v1/trees/tree-1/resolution/candidates')) {
       return Promise.resolve(jsonResponse({ candidates: [] }));
     }
+    if (url === '/api/v1/trees/tree-1/analytics/timeline') {
+      return Promise.resolve(
+        jsonResponse({
+          events: [
+            {
+              id: 'evt-1',
+              person_id: ROOT_PERSON.id,
+              person_name: 'Sin nombre',
+              type: 'birth',
+              date_raw: '1900',
+              year: 1900,
+              place: 'Rosario',
+              label: 'Nacimiento de Sin nombre',
+            },
+          ],
+        }),
+      );
+    }
+    if (url === '/api/v1/trees/tree-1/analytics/origins') {
+      return Promise.resolve(
+        jsonResponse({
+          origins: [{ place: 'Rosario', count: 2, person_ids: [ROOT_PERSON.id] }],
+          total_persons_with_place: 2,
+        }),
+      );
+    }
+    if (url.startsWith('/api/v1/trees/tree-1/connectors/external/search')) {
+      return Promise.resolve(
+        jsonResponse({
+          provider: 'sandbox',
+          query: 'Ana',
+          results: [
+            {
+              external_id: 'ext-1',
+              provider: 'sandbox',
+              display_name: 'Ana Externa',
+              gender: 'female',
+              birth_date: { raw: '1900' },
+              death_date: null,
+              birth_place: 'Rosario',
+              death_place: null,
+              score: 0.9,
+              source_url: null,
+            },
+          ],
+          warnings: [],
+        }),
+      );
+    }
+    if (url.startsWith('/api/v1/trees/tree-1/analytics/kinship')) {
+      return Promise.resolve(
+        jsonResponse({
+          person_a_id: ROOT_PERSON.id,
+          person_b_id: ROOT_PERSON.id,
+          related: false,
+          relationship: 'Sin parentesco',
+          description: 'No hay vínculo.',
+          degree: null,
+          path_person_ids: [],
+          path_link_ids: [],
+        }),
+      );
+    }
     return Promise.reject(new Error(`Unexpected request: ${url}`));
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -80,7 +144,12 @@ function stubFetchWithBackend() {
 }
 
 describe('App', () => {
+  beforeEach(() => {
+    useWorkspaceStore.getState().resetWorkspace();
+  });
+
   afterEach(() => {
+    useWorkspaceStore.getState().resetWorkspace();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -134,5 +203,52 @@ describe('App', () => {
     expect(screen.getByTestId('app-shell')).toBeInTheDocument();
     expect(screen.getByTestId('canvas-loading')).toBeInTheDocument();
     expect(screen.getByTestId('api-health')).toHaveTextContent('...');
+  });
+
+  it('switches between canvas, timeline and origins with one click and restores the canvas without refetching', async () => {
+    if (typeof globalThis.ResizeObserver === 'undefined') {
+      vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    }
+    const fetchMock = stubFetchWithBackend();
+    render(<App />);
+
+    expect(await screen.findByTestId('root-card')).toBeInTheDocument();
+    expect(screen.getByTestId('view-switcher')).toBeInTheDocument();
+    expect(screen.getByTestId('view-canvas')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('view-timeline')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('view-origins')).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(screen.getByTestId('view-timeline'));
+    expect(screen.queryByTestId('canvas-page')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('timeline-view')).toBeInTheDocument();
+    expect(screen.getByTestId('view-timeline')).toHaveAttribute('aria-pressed', 'true');
+    const timelineEvent = await screen.findByTestId('timeline-event');
+    expect(timelineEvent).toHaveAttribute('data-event-type', 'birth');
+    expect(timelineEvent).toHaveTextContent('Nacimiento de Sin nombre');
+
+    fireEvent.click(screen.getByTestId('view-origins'));
+    expect(await screen.findByTestId('origins-view')).toBeInTheDocument();
+    expect(screen.queryByTestId('timeline-view')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('origins-total')).toHaveTextContent('2');
+    expect(screen.getByTestId('origin-item')).toHaveAttribute('data-place', 'Rosario');
+
+    fireEvent.change(screen.getByTestId('external-search-input'), {
+      target: { value: 'Ana' },
+    });
+    fireEvent.click(screen.getByTestId('external-search-button'));
+    const externalResult = await screen.findByTestId('external-result');
+    expect(externalResult).toHaveTextContent('Ana Externa');
+
+    fireEvent.click(screen.getByTestId('view-canvas'));
+    expect(screen.getByTestId('view-canvas')).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByTestId('root-card')).toBeInTheDocument();
+    expect(screen.getByTestId('canvas-page')).toBeInTheDocument();
+    expect(screen.queryByTestId('timeline-view')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('origins-view')).not.toBeInTheDocument();
+
+    const subgraphCalls = fetchMock.mock.calls.filter(([input]) =>
+      String(input).endsWith('/api/v1/trees/tree-1/subgraph'),
+    );
+    expect(subgraphCalls).toHaveLength(1);
   });
 });
