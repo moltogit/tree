@@ -1,0 +1,290 @@
+name: Pull Request
+
+on:
+  pull_request:
+    branches:
+      - main
+      - "wave/**"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scope-guard:
+    name: Scope guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full history for diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate changed files against milestone ownership
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          GITHUB_HEAD_REF: ${{ github.head_ref }}
+        run: |
+          git fetch --no-tags origin "${BASE_REF}" || true
+          git -c core.quotepath=false diff --name-only "origin/${BASE_REF}...HEAD" \
+            | python3 .github/workflows/scope_guard.py
+
+  gitleaks:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  backend:
+    name: Backend checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: tree
+          POSTGRES_PASSWORD: tree
+          POSTGRES_DB: tree
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tree -d tree"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TREE_DATABASE_URL: postgresql+asyncpg://tree:tree@localhost:5432/tree
+      TREE_REDIS_URL: redis://localhost:6379/0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect backend component
+        id: detect
+        run: |
+          if [ -f backend/pyproject.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "backend/pyproject.toml found; running backend checks."
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "backend/pyproject.toml not found in this PR; skipping backend checks."
+          fi
+
+      - name: Setup uv
+        if: steps.detect.outputs.present == 'true'
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Setup Python
+        if: steps.detect.outputs.present == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        if: steps.detect.outputs.present == 'true'
+        working-directory: backend
+        run: uv sync --all-extras --frozen
+
+      - name: Ruff lint
+        if: steps.detect.outputs.present == 'true'
+        working-directory: backend
+        run: uv run ruff check .
+
+      - name: Mypy strict
+        if: steps.detect.outputs.present == 'true'
+        working-directory: backend
+        run: uv run mypy --strict src
+
+      - name: Import architecture boundaries
+        if: steps.detect.outputs.present == 'true'
+        working-directory: backend
+        run: uv run lint-imports
+
+      - name: Pytest
+        if: steps.detect.outputs.present == 'true'
+        working-directory: backend
+        run: uv run pytest
+
+  frontend:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect frontend component
+        id: detect
+        run: |
+          if [ -f frontend/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "frontend/package.json found; running frontend checks."
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "frontend/package.json not found in this PR; skipping frontend checks."
+          fi
+
+      - name: Resolve pnpm version source
+        id: pnpm
+        if: steps.detect.outputs.present == 'true'
+        working-directory: frontend
+        run: |
+          if node -e "const p=require('./package.json'); process.exit(p.packageManager ? 0 : 1)"; then
+            echo "use_package_manager=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "use_package_manager=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup pnpm (from packageManager)
+        if: steps.detect.outputs.present == 'true' && steps.pnpm.outputs.use_package_manager == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+          run_install: false
+
+      - name: Setup pnpm (fallback)
+        if: steps.detect.outputs.present == 'true' && steps.pnpm.outputs.use_package_manager != 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+          run_install: false
+
+      - name: Setup Node.js
+        if: steps.detect.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        if: steps.detect.outputs.present == 'true'
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        if: steps.detect.outputs.present == 'true'
+        working-directory: frontend
+        run: pnpm lint
+
+      - name: Typecheck
+        if: steps.detect.outputs.present == 'true'
+        working-directory: frontend
+        run: pnpm typecheck
+
+      - name: Test
+        if: steps.detect.outputs.present == 'true'
+        working-directory: frontend
+        run: pnpm test
+
+      - name: Build
+        if: steps.detect.outputs.present == 'true'
+        working-directory: frontend
+        run: pnpm build
+
+  e2e-stack:
+    name: E2E smoke (Docker stack)
+    runs-on: ubuntu-latest
+    env:
+      E2E_BASE_URL: http://localhost:5173
+      E2E_API_URL: http://localhost:8000/api/v1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect complete stack
+        id: detect
+        run: |
+          if [ -f docker-compose.yml ] && [ -f backend/pyproject.toml ] && [ -f frontend/package.json ] && [ -f e2e/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "Complete stack found; running E2E smoke tests."
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "Stack incomplete in this PR (requires docker-compose.yml, backend/pyproject.toml, frontend/package.json, e2e/package.json); skipping E2E."
+          fi
+
+      - name: Prepare .env for Compose
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          if [ -f .env.example ] && [ ! -f .env ]; then
+            cp .env.example .env
+          fi
+
+      - name: Start stack with Docker Compose
+        if: steps.detect.outputs.present == 'true'
+        run: docker compose up -d --wait --build
+
+      - name: Setup pnpm
+        if: steps.detect.outputs.present == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: e2e/package.json
+          run_install: false
+
+      - name: Setup Node.js
+        if: steps.detect.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: e2e/pnpm-lock.yaml
+
+      - name: Install E2E dependencies
+        if: steps.detect.outputs.present == 'true'
+        working-directory: e2e
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        if: steps.detect.outputs.present == 'true'
+        working-directory: e2e
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright smoke tests
+        if: steps.detect.outputs.present == 'true'
+        working-directory: e2e
+        run: pnpm test
+
+      - name: Dump Docker Compose logs on failure
+        if: failure() && steps.detect.outputs.present == 'true'
+        run: docker compose logs --no-color
+
+      - name: Upload Playwright report on failure
+        if: failure() && steps.detect.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-e2e-playwright-report
+          path: e2e/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Stop stack
+        if: always() && steps.detect.outputs.present == 'true'
+        run: docker compose down -v
