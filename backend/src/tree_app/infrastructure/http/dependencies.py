@@ -6,6 +6,7 @@ from fastapi import Request
 
 from tree_app.application.ai.query_service import AiQueryService
 from tree_app.application.resolution.service import ResolutionService
+from tree_app.application.services.analytics_service import AnalyticsService
 from tree_app.application.services.graph_service import TreeService
 from tree_app.infrastructure.auth.service import ShareService
 from tree_app.infrastructure.config import Settings
@@ -83,6 +84,21 @@ def get_resolution_service(request: Request) -> ResolutionService:
             status=503,
             title="Service Unavailable",
             detail="Resolution service is not configured",
+            code="provider_unavailable",
+        )
+    return service
+
+
+def get_analytics_service(request: Request) -> AnalyticsService:
+    """Resolve the analytics service from application state."""
+    service: AnalyticsService | None = getattr(
+        request.app.state, "analytics_service", None
+    )
+    if service is None:
+        raise ApiProblem(
+            status=503,
+            title="Service Unavailable",
+            detail="Analytics service is not configured",
             code="provider_unavailable",
         )
     return service

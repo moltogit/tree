@@ -13,6 +13,7 @@ from tree_app.application.ports.llm import LLMPort
 from tree_app.application.ports.storage import MediaStoragePort
 from tree_app.application.ports.vector import VectorStorePort
 from tree_app.application.resolution.service import ResolutionService
+from tree_app.application.services.analytics_service import AnalyticsService
 from tree_app.application.services.graph_service import TreeService
 from tree_app.infrastructure.ai.factory import (
     build_embedding_provider,
@@ -55,6 +56,7 @@ class DatabaseResources:
     llm_provider: LLMPort
     ai_query_service: AiQueryService
     resolution_service: ResolutionService
+    analytics_service: AnalyticsService
 
     async def dispose(self) -> None:
         await self.engine.dispose()
@@ -104,6 +106,7 @@ def build_database_resources(settings: Settings) -> DatabaseResources:
     resolution_service = ResolutionService(
         tree_service, snapshot_service, vector_store
     )
+    analytics_service = AnalyticsService(tree_service)
     return DatabaseResources(
         engine=engine,
         session_factory=session_factory,
@@ -120,4 +123,5 @@ def build_database_resources(settings: Settings) -> DatabaseResources:
         llm_provider=llm_provider,
         ai_query_service=ai_query_service,
         resolution_service=resolution_service,
+        analytics_service=analytics_service,
     )
