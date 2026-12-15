@@ -146,7 +146,7 @@ def _parent_child_link(
     )
 
 
-def _links_for_union(union: Union) -> list[LinkView]:
+def _links_for_union_unsorted(union: Union) -> list[LinkView]:
     links: list[LinkView] = []
     if len(union.partners) == 2:
         links.append(
@@ -159,7 +159,11 @@ def _links_for_union(union: Union) -> list[LinkView]:
             links.append(
                 _parent_child_link(union.tree_id, union.id, parent_id, child_id)
             )
-    return sorted(links, key=lambda link: link.id)
+    return links
+
+
+def _links_for_union(union: Union) -> list[LinkView]:
+    return sorted(_links_for_union_unsorted(union), key=lambda link: link.id)
 
 
 def _consume_payload_unions(payload: dict[str, object]) -> list[Union]:
@@ -292,11 +296,15 @@ class TreeService:
                 union
                 for union in all_unions
                 if (union.partners or union.children)
-                and set(union.partners) <= person_ids
-                and set(union.children) <= person_ids
+                and all(member in person_ids for member in union.partners)
+                and all(member in person_ids for member in union.children)
             ]
             links = sorted(
-                (link for union in unions for link in _links_for_union(union)),
+                (
+                    link
+                    for union in unions
+                    for link in _links_for_union_unsorted(union)
+                ),
                 key=lambda link: link.id,
             )
             persons.sort(key=lambda person: str(person.id))

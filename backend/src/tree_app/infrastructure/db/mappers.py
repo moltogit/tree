@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import Any
 from uuid import UUID
 
 from tree_app.domain.entities.person import Person
@@ -127,6 +129,47 @@ def person_to_domain(row: PersonModel) -> Person:
     )
 
 
+def person_from_columns(row: Sequence[Any]) -> Person:
+    """Build a Person from raw SQL columns in ``PERSONS_BY_TREE_SQL`` order."""
+    position: Point | None = None
+    if row[25] is not None and row[26] is not None:
+        position = Point(x=row[25], y=row[26])
+    return Person(
+        id=row[0],
+        tree_id=row[1],
+        display_name=row[2],
+        gender=Gender(row[3]),
+        birth_date=_fuzzy_date_from_columns(
+            raw=row[4],
+            qualifier=row[5],
+            precision=row[6],
+            year=row[7],
+            month=row[8],
+            day=row[9],
+            end_year=row[10],
+            end_month=row[11],
+            end_day=row[12],
+        ),
+        death_date=_fuzzy_date_from_columns(
+            raw=row[13],
+            qualifier=row[14],
+            precision=row[15],
+            year=row[16],
+            month=row[17],
+            day=row[18],
+            end_year=row[19],
+            end_month=row[20],
+            end_day=row[21],
+        ),
+        birth_place=row[22],
+        death_place=row[23],
+        notes=row[24],
+        position=position,
+        created_at=row[27],
+        updated_at=row[28],
+    )
+
+
 def write_person_fields(row: PersonModel, person: Person) -> None:
     row.id = person.id
     row.tree_id = person.tree_id
@@ -153,6 +196,20 @@ def union_to_domain(
         children=children,
         created_at=row.created_at,
         updated_at=row.updated_at,
+    )
+
+
+def union_from_columns(
+    row: Sequence[Any], partners: list[UUID], children: list[UUID]
+) -> Union:
+    """Build a Union from raw SQL columns in ``UNIONS_BY_TREE_SQL`` order."""
+    return Union(
+        id=row[0],
+        tree_id=row[1],
+        partners=partners,
+        children=children,
+        created_at=row[2],
+        updated_at=row[3],
     )
 
 

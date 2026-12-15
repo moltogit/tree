@@ -11,6 +11,7 @@ from fastapi.responses import StreamingResponse
 
 from tree_app.infrastructure.http.dependencies import get_ai_query_service
 from tree_app.infrastructure.http.schemas import AiQueryRequest
+from tree_app.infrastructure.observability.metrics import record_ai_query
 
 router = APIRouter(tags=["ai"])
 
@@ -50,6 +51,7 @@ async def query_ai(
 ) -> StreamingResponse:
     service = get_ai_query_service(request)
     await service.validate_query(tree_id, payload.question, payload.person_id)
+    record_ai_query(1)
 
     async def event_stream() -> AsyncIterator[str]:
         try:

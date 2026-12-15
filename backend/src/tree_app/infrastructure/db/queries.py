@@ -62,3 +62,64 @@ async def fetch_neighborhood_person_ids(
         raw = row[0]
         identifiers.add(raw if isinstance(raw, UUID) else UUID(str(raw)))
     return identifiers
+
+
+_PERSONS_COLUMNS = """
+    id, tree_id, display_name, gender,
+    birth_date_raw, birth_date_qualifier, birth_date_precision,
+    birth_date_year, birth_date_month, birth_date_day,
+    birth_date_end_year, birth_date_end_month, birth_date_end_day,
+    death_date_raw, death_date_qualifier, death_date_precision,
+    death_date_year, death_date_month, death_date_day,
+    death_date_end_year, death_date_end_month, death_date_end_day,
+    birth_place, death_place, notes, position_x, position_y,
+    created_at, updated_at
+"""
+
+PERSONS_BY_TREE_SQL = text(
+    f"""
+    SELECT {_PERSONS_COLUMNS}
+    FROM persons
+    WHERE tree_id = CAST(:tree_id AS uuid)
+      AND is_deleted = false
+    ORDER BY created_at, id
+    """
+)
+
+PERSONS_BY_TREE_WITH_DELETED_SQL = text(
+    f"""
+    SELECT {_PERSONS_COLUMNS}
+    FROM persons
+    WHERE tree_id = CAST(:tree_id AS uuid)
+    ORDER BY created_at, id
+    """
+)
+
+UNIONS_BY_TREE_SQL = text(
+    """
+    SELECT id, tree_id, created_at, updated_at
+    FROM unions
+    WHERE tree_id = CAST(:tree_id AS uuid)
+    ORDER BY created_at, id
+    """
+)
+
+UNION_PARTNERS_BY_TREE_SQL = text(
+    """
+    SELECT up.union_id, up.person_id
+    FROM union_partners up
+    JOIN unions u ON u.id = up.union_id
+    WHERE u.tree_id = CAST(:tree_id AS uuid)
+    ORDER BY up.union_id, up.position, up.person_id
+    """
+)
+
+UNION_CHILDREN_BY_TREE_SQL = text(
+    """
+    SELECT uc.union_id, uc.child_id
+    FROM union_children uc
+    JOIN unions u ON u.id = uc.union_id
+    WHERE u.tree_id = CAST(:tree_id AS uuid)
+    ORDER BY uc.union_id, uc.position, uc.child_id
+    """
+)

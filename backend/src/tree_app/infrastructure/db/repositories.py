@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import cast
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tree_app.application.ports.graph import UndoRecord
@@ -14,8 +15,10 @@ from tree_app.domain.entities.person import Person
 from tree_app.domain.entities.tree import Tree
 from tree_app.domain.entities.union import Union
 from tree_app.infrastructure.db.mappers import (
+    person_from_columns,
     person_to_domain,
     tree_to_domain,
+    union_from_columns,
     union_to_domain,
     write_person_fields,
     write_tree,
@@ -30,7 +33,14 @@ from tree_app.infrastructure.db.models import (
     UnionModel,
     UnionPartnerModel,
 )
-from tree_app.infrastructure.db.queries import fetch_neighborhood_person_ids
+from tree_app.infrastructure.db.queries import (
+    PERSONS_BY_TREE_SQL,
+    PERSONS_BY_TREE_WITH_DELETED_SQL,
+    UNION_CHILDREN_BY_TREE_SQL,
+    UNION_PARTNERS_BY_TREE_SQL,
+    UNIONS_BY_TREE_SQL,
+    fetch_neighborhood_person_ids,
+)
 
 
 def _ensure_utc(value: datetime) -> datetime:
@@ -78,12 +88,15 @@ class SqlAlchemyPersonRepository:
     async def list_by_tree(
         self, tree_id: UUID, *, include_deleted: bool = False
     ) -> list[Person]:
-        statement = select(PersonModel).where(PersonModel.tree_id == tree_id)
-        if not include_deleted:
-            statement = statement.where(PersonModel.is_deleted.is_(False))
-        statement = statement.order_by(PersonModel.created_at, PersonModel.id)
-        result = await self._session.scalars(statement)
-        return [person_to_domain(row) for row in result.all()]
+        statement = (
+            PERSONS_BY_TREE_WITH_DELETED_SQL
+            if include_deleted
+            else PERSONS_BY_TREE_SQL
+        )
+        result = await self._session.execute(
+            statement, {"tree_id": str(tree_id)}
+        )
+        return [person_from_columns(row) for row in result.all()]
 
     async def save(self, person: Person) -> None:
         row = await self._session.get(PersonModel, person.id)
@@ -175,44 +188,33 @@ class SqlAlchemyUnionRepository:
         return union_to_domain(row, list(partners), list(children))
 
     async def list_by_tree(self, tree_id: UUID) -> list[Union]:
-        rows_result = await self._session.scalars(
-            select(UnionModel)
-            .where(UnionModel.tree_id == tree_id)
-            .order_by(UnionModel.created_at, UnionModel.id)
-        )
-        rows = list(rows_result.all())
+        params = {"tree_id": str(tree_id)}
+        rows = (await self._session.execute(UNIONS_BY_TREE_SQL, params)).all()
         if not rows:
             return []
-        union_ids = [row.id for row in rows]
-        partner_result = await self._session.scalars(
-            select(UnionPartnerModel)
-            .where(UnionPartnerModel.union_id.in_(union_ids))
-            .order_by(
-                UnionPartnerModel.union_id,
-                UnionPartnerModel.position,
-                UnionPartnerModel.person_id,
+        partner_rows = (
+            await self._session.execute(UNION_PARTNERS_BY_TREE_SQL, params)
+        ).all()
+        child_rows = (
+            await self._session.execute(UNION_CHILDREN_BY_TREE_SQL, params)
+        ).all()
+        partners_by_union: dict[UUID, list[UUID]] = {}
+        for partner_row in partner_rows:
+            member_union_id = cast(UUID, partner_row[0])
+            partners_by_union.setdefault(member_union_id, []).append(
+                cast(UUID, partner_row[1])
             )
-        )
-        child_result = await self._session.scalars(
-            select(UnionChildModel)
-            .where(UnionChildModel.union_id.in_(union_ids))
-            .order_by(
-                UnionChildModel.union_id,
-                UnionChildModel.position,
-                UnionChildModel.child_id,
+        children_by_union: dict[UUID, list[UUID]] = {}
+        for child_row in child_rows:
+            member_union_id = cast(UUID, child_row[0])
+            children_by_union.setdefault(member_union_id, []).append(
+                cast(UUID, child_row[1])
             )
-        )
-        partners_by_union: dict[UUID, list[UUID]] = {union_id: [] for union_id in union_ids}
-        children_by_union: dict[UUID, list[UUID]] = {union_id: [] for union_id in union_ids}
-        for partner_row in partner_result.all():
-            partners_by_union[partner_row.union_id].append(partner_row.person_id)
-        for child_row in child_result.all():
-            children_by_union[child_row.union_id].append(child_row.child_id)
         return [
-            union_to_domain(
+            union_from_columns(
                 row,
-                list(partners_by_union[row.id]),
-                list(children_by_union[row.id]),
+                partners_by_union.get(row[0], []),
+                children_by_union.get(row[0], []),
             )
             for row in rows
         ]
@@ -387,3 +389,11 @@ class SqlAlchemyOutboxRepository:
             )
         )
         await self._session.flush()
+
+    async def count_pending(self) -> int:
+        result = await self._session.scalar(
+            select(func.count())
+            .select_from(OutboxEventModel)
+            .where(OutboxEventModel.processed_at.is_(None))
+        )
+        return int(result or 0)
