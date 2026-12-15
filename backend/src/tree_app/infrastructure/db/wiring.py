@@ -14,6 +14,9 @@ from tree_app.application.ports.storage import MediaStoragePort
 from tree_app.application.ports.vector import VectorStorePort
 from tree_app.application.resolution.service import ResolutionService
 from tree_app.application.services.analytics_service import AnalyticsService
+from tree_app.application.services.external_genealogy_service import (
+    ExternalGenealogyService,
+)
 from tree_app.application.services.graph_service import TreeService
 from tree_app.infrastructure.ai.factory import (
     build_embedding_provider,
@@ -26,6 +29,9 @@ from tree_app.infrastructure.db.session import (
 )
 from tree_app.infrastructure.db.snapshots.service import SnapshotService
 from tree_app.infrastructure.db.uow import SqlAlchemyUnitOfWorkFactory
+from tree_app.infrastructure.external.registry import (
+    build_default_external_providers,
+)
 from tree_app.infrastructure.gedcom.service import GedcomService
 from tree_app.infrastructure.outbox.processor import OutboxProcessor
 from tree_app.infrastructure.storage.s3 import build_media_storage
@@ -57,6 +63,7 @@ class DatabaseResources:
     ai_query_service: AiQueryService
     resolution_service: ResolutionService
     analytics_service: AnalyticsService
+    external_service: ExternalGenealogyService
 
     async def dispose(self) -> None:
         await self.engine.dispose()
@@ -107,6 +114,9 @@ def build_database_resources(settings: Settings) -> DatabaseResources:
         tree_service, snapshot_service, vector_store
     )
     analytics_service = AnalyticsService(tree_service)
+    external_service = ExternalGenealogyService(
+        tree_service, build_default_external_providers(settings)
+    )
     return DatabaseResources(
         engine=engine,
         session_factory=session_factory,
@@ -124,4 +134,5 @@ def build_database_resources(settings: Settings) -> DatabaseResources:
         ai_query_service=ai_query_service,
         resolution_service=resolution_service,
         analytics_service=analytics_service,
+        external_service=external_service,
     )

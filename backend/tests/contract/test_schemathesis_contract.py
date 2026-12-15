@@ -94,8 +94,7 @@ def test_schemathesis_positive_cases_match_contract(
         for method, operation in path_item.items()
         if method not in {"parameters", "servers"}
     }
-    if operation_id not in implemented_ids:
-        pytest.skip(f"Operation {operation_id} not implemented yet in this milestone")
+    assert operation_id in implemented_ids
     schema = schemathesis.openapi.from_dict(contract_doc)
     schema.app = app
     operation = _find_operation(schema, operation_id)
@@ -139,5 +138,5 @@ def test_schemathesis_contract_operation_inventory(app: FastAPI) -> None:
         if method not in {"parameters", "servers"}
     }
     assert operation_ids == set(OPERATION_IDS)
-    assert implemented_ids <= set(OPERATION_IDS)
+    assert implemented_ids == set(OPERATION_IDS)
     assert len(operation_ids) == len(OPERATION_IDS)

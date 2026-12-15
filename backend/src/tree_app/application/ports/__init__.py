@@ -1,6 +1,11 @@
 """Application ports (protocols implemented by infrastructure adapters)."""
 
 from tree_app.application.ports.embedding import EmbeddingPort
+from tree_app.application.ports.external_genealogy import (
+    ExternalGenealogyPort,
+    ExternalPersonCandidate,
+    ExternalProviderError,
+)
 from tree_app.application.ports.graph import (
     PersonRepository,
     TreeRepository,
@@ -40,6 +45,9 @@ __all__ = [
     "ChatMessage",
     "EmbeddingPort",
     "EmbeddingUnavailableError",
+    "ExternalGenealogyPort",
+    "ExternalPersonCandidate",
+    "ExternalProviderError",
     "GraphEvent",
     "GraphEventType",
     "LLMPort",

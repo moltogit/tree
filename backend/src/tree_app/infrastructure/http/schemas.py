@@ -743,4 +743,32 @@ class OriginsResponse(BaseModel):
     total_persons_with_place: int = Field(ge=0)
 
 
+class ExternalPersonRecord(BaseModel):
+    """ExternalPersonRecord contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    external_id: str
+    provider: str
+    display_name: str
+    gender: Gender
+    birth_date: FuzzyDate | None
+    death_date: FuzzyDate | None
+    birth_place: str | None
+    death_place: str | None
+    score: float = Field(ge=0, le=1)
+    source_url: str | None
+
+
+class ExternalSearchResponse(BaseModel):
+    """ExternalSearchResponse contract schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str
+    query: str
+    results: list[ExternalPersonRecord]
+    warnings: list[str]
+
+
 CreateTreeResponse.model_rebuild()

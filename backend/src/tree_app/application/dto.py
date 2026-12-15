@@ -12,6 +12,8 @@ from tree_app.domain.entities.tree import Tree
 from tree_app.domain.entities.union import Union
 from tree_app.domain.security import ShareLink
 from tree_app.domain.sources import MediaObject, SourceCitation
+from tree_app.domain.value_objects.fuzzy_date import FuzzyDate
+from tree_app.domain.value_objects.person_values import Gender
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,3 +181,29 @@ class GedcomExportResult:
     filename: str
     gedcom: str
     version: str
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalPersonCandidate:
+    """One normalized person record returned by an external genealogy provider."""
+
+    external_id: str
+    provider: str
+    display_name: str
+    gender: Gender
+    birth_date: FuzzyDate | None
+    death_date: FuzzyDate | None
+    birth_place: str | None
+    death_place: str | None
+    score: float
+    source_url: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalSearchResult:
+    """Result of querying an external genealogy connector for a tree."""
+
+    provider: str
+    query: str
+    results: list[ExternalPersonCandidate]
+    warnings: list[str]

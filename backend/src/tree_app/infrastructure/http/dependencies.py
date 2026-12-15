@@ -7,6 +7,9 @@ from fastapi import Request
 from tree_app.application.ai.query_service import AiQueryService
 from tree_app.application.resolution.service import ResolutionService
 from tree_app.application.services.analytics_service import AnalyticsService
+from tree_app.application.services.external_genealogy_service import (
+    ExternalGenealogyService,
+)
 from tree_app.application.services.graph_service import TreeService
 from tree_app.infrastructure.auth.service import ShareService
 from tree_app.infrastructure.config import Settings
@@ -99,6 +102,21 @@ def get_analytics_service(request: Request) -> AnalyticsService:
             status=503,
             title="Service Unavailable",
             detail="Analytics service is not configured",
+            code="provider_unavailable",
+        )
+    return service
+
+
+def get_external_service(request: Request) -> ExternalGenealogyService:
+    """Resolve the external genealogy connector service from app state."""
+    service: ExternalGenealogyService | None = getattr(
+        request.app.state, "external_service", None
+    )
+    if service is None:
+        raise ApiProblem(
+            status=503,
+            title="Service Unavailable",
+            detail="External genealogy service is not configured",
             code="provider_unavailable",
         )
     return service
