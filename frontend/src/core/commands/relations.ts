@@ -215,8 +215,8 @@ const GAP_X = 28;
 const GAP_Y = 28;
 function overlaps(a: Point, b: Point): boolean {
   return (
-    Math.abs(a.x - b.x) < CARD_WIDTH + GAP_X - 44 &&
-    Math.abs(a.y - b.y) < CARD_HEIGHT + GAP_Y - 32
+    Math.abs(a.x - b.x) < CARD_WIDTH + GAP_X &&
+    Math.abs(a.y - b.y) < CARD_HEIGHT + GAP_Y
   );
 }
 

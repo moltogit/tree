@@ -7,6 +7,10 @@ function personNode(page: Page, name: string): Locator {
 async function waitForCanvas(page: Page): Promise<void> {
   await expect(page.getByTestId('canvas-page')).toBeVisible();
   await expect(page.getByTestId('root-card')).toBeVisible({ timeout: 15_000 });
+  await waitForNodesInViewport(page);
+}
+
+async function waitForNodesInViewport(page: Page): Promise<void> {
   await page.waitForFunction(
     () => {
       const nodes = [...document.querySelectorAll('.react-flow__node')];
@@ -15,23 +19,28 @@ async function waitForCanvas(page: Page): Promise<void> {
         const rect = node.getBoundingClientRect();
         return (
           rect.width > 0 &&
-          rect.left >= -2 &&
-          rect.top >= -2 &&
-          rect.right <= window.innerWidth + 2 &&
-          rect.bottom <= window.innerHeight + 2
+          rect.left >= 4 &&
+          rect.top >= 4 &&
+          rect.right <= window.innerWidth - 4 &&
+          rect.bottom <= window.innerHeight - 4
         );
       });
     },
     null,
     { timeout: 12_000 },
   );
-  // Wait for the fitView animation to settle before measuring node boxes.
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(350);
 }
 
 async function fitView(page: Page): Promise<void> {
-  await page.keyboard.press('f');
-  await page.waitForTimeout(450);
+  const fitButton = page.getByTestId('fit-button');
+  if ((await fitButton.count()) > 0) {
+    await fitButton.click({ force: true });
+  } else {
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('f');
+  }
+  await waitForNodesInViewport(page);
 }
 
 async function selectPerson(page: Page, name: string): Promise<void> {
@@ -62,12 +71,18 @@ async function findFreePanePointBelow(
     const pane = document.querySelector('.react-flow__pane');
     const rect = pane?.getBoundingClientRect();
     if (!rect) return null;
-    for (let y = Math.min(rect.bottom - 90, fromY + 140); y < rect.bottom - 70; y += 20) {
-      for (let x = rect.left + 120; x < rect.right - 160; x += 40) {
-        const element = document.elementFromPoint(x, y);
-        if (element && element.classList.contains('react-flow__pane')) {
-          return { x, y };
+    const isFree = (cx: number, cy: number): boolean => {
+      for (const ox of [-150, 0, 150]) {
+        for (const oy of [-80, 0, 80]) {
+          const el = document.elementFromPoint(cx + ox, cy + oy);
+          if (!el || !el.classList.contains('react-flow__pane')) return false;
         }
+      }
+      return true;
+    };
+    for (let y = Math.max(rect.top + 120, Math.min(rect.bottom - 120, fromY + 170)); y < rect.bottom - 100; y += 20) {
+      for (let x = rect.left + 180; x < rect.right - 200; x += 40) {
+        if (isFree(x, y)) return { x, y };
       }
     }
     return null;
@@ -290,9 +305,10 @@ test.describe.serial('Wave 1 UX-first canvas', () => {
     await page.waitForTimeout(50);
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
-    await page.waitForTimeout(90);
-    await page.mouse.move(end.x, end.y, { steps: 20 });
     await page.waitForTimeout(120);
+    await expect(page.locator('.react-flow__connection')).toBeVisible({ timeout: 5_000 });
+    await page.mouse.move(end.x, end.y, { steps: 20 });
+    await page.waitForTimeout(150);
     await expect(target).toHaveAttribute('data-link-feedback', 'invalid', { timeout: 5_000 });
     await expect(page.getByRole('tooltip')).toContainText('Ciclo ancestral');
     await page.mouse.up();
