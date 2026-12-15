@@ -88,3 +88,8 @@ Los Dockerfiles se construyen con **contexto = raíz del repositorio**:
 docker build -f infra/docker/backend.Dockerfile -t tree-api .
 docker build -f infra/docker/frontend.Dockerfile -t tree-web .
 ```
+
+El contenedor `api` ejecuta `alembic upgrade head` antes de iniciar `uvicorn`, de modo que
+`docker compose up -d --wait --build` deja la base de datos migrada sin pasos manuales.
+En desarrollo local (sin Docker) corré `make migrate` con `TREE_DATABASE_URL` apuntando a
+tu PostgreSQL.

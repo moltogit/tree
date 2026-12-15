@@ -46,4 +46,5 @@ USER 1001:1001
 
 EXPOSE 8000
 
-CMD ["uvicorn", "tree_app.infrastructure.http.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Release/run step: apply reversible migrations before serving HTTP traffic.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn tree_app.infrastructure.http.main:app --host 0.0.0.0 --port 8000"]
